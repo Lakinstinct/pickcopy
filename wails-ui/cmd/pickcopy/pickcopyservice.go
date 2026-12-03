@@ -18,6 +18,9 @@ import (
 
 const appVersion = "1.01"
 
+// buildVersion is the Windows file version stamped into PickCopy.exe (installer/winres.json).
+const buildVersion = "1.1.0.0"
+
 // ---- data sent to / received from the front end (JSON names = binding field names) ----
 
 type Settings struct {
@@ -210,8 +213,8 @@ func (s *PickCopyService) logDir() string {
 func (s *PickCopyService) openLog() {
 	s.lg = newLogger(s.logDir())
 	s.lg.Infof("==== New run: pid %d ====", os.Getpid())
-	s.lg.Infof("Session started, PickCopy %s", appVersion)
-	s.emit("pickcopy:log", time.Now().Format("15:04:05")+"  Session started, PickCopy "+appVersion)
+	s.lg.Infof("Session started, PickCopy %s (build %s)", appVersion, buildVersion)
+	s.emit("pickcopy:log", time.Now().Format("15:04:05")+"  Session started, PickCopy "+appVersion+" (build "+buildVersion+")")
 }
 
 // logf writes one INFO line to the persistent local log and mirrors it to the UI.

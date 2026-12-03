@@ -1,3 +1,5 @@
+// Real keyboards set e.code (KeyH, Digit1); synthetic keys (SendKeys) leave it empty, so fall back to e.key.
+function isKey(e, code) { if (e.code) return e.code === code; const k = (e.key || '').toLowerCase(); return k !== '' && code.replace(/^(Key|Digit)/, '').toLowerCase() === k; }
 'use strict';
 /* PickCopy Help topics - structured after the LicenseGate docs template
    (H1 title, one-line lead, numbered steps for procedures, "Good to know"
@@ -176,7 +178,7 @@ const PRACTICE_STEPS = [
   { label: 'Toggle Ignore case', hint: 'Alt+I', code: 'KeyI' },
   { label: 'Open Settings', hint: 'Alt+S', code: 'KeyS' },
   { label: 'Go back Home', hint: 'Alt+0', code: 'Digit0' },
-  { label: 'Open Help', hint: 'Alt+H (or F1)', test: e => (e.altKey && e.code === 'KeyH') || e.key === 'F1' },
+  { label: 'Open Help', hint: 'Alt+H (or F1)', test: e => (e.altKey && isKey(e, 'KeyH')) || e.key === 'F1' },
   { label: 'Close a dialog', hint: 'Esc', test: e => e.key === 'Escape' },
   { label: 'Exit PickCopy', hint: 'Alt+X', code: 'KeyX' },
 ];
@@ -215,7 +217,7 @@ function mountPractice(el) {
     const s = PRACTICE_STEPS[step];
     const buttonFocused = (e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('button');
     if (buttonFocused) return; // let Skip / Start over work from the keyboard
-    const hit = s.test ? s.test(e) : (e.altKey && !e.ctrlKey && e.code === s.code);
+    const hit = s.test ? s.test(e) : (e.altKey && !e.ctrlKey && isKey(e, s.code));
     if (hit) { e.preventDefault(); e.stopImmediatePropagation(); advance(true); return; }
     if (e.altKey || e.key === 'F1') { // a different shortcut: swallow it, say what was expected
       e.preventDefault(); e.stopImmediatePropagation();

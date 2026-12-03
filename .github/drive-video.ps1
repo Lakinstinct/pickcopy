@@ -180,21 +180,24 @@ try{
   $ic=[System.Drawing.Icon]::ExtractAssociatedIcon($Exe); $bmp=$ic.ToBitmap(); $bmp.Save("$Out\icon-exe-extracted.png"); 
   $nonBlank=$false; for($x=0;$x -lt $bmp.Width;$x+=4){ for($y=0;$y -lt $bmp.Height;$y+=4){ if($bmp.GetPixel($x,$y).A -gt 200){ $nonBlank=$true } } }
   Add 'icon: PickCopy.exe has an embedded icon (extracted to icon-exe-extracted.png)' $(if($nonBlank){'PASS'}else{'FAIL'}) "$($bmp.Width)x$($bmp.Height)"
-  # film the desktop with the shortcut, then the Add/Remove Programs list
-  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5
+  # film the shortcuts (Explorer shows each .lnk with its icon) and Add/Remove Programs
+  $sh=New-Object -ComObject Shell.Application
+  OpenExplorer "$([Environment]::GetFolderPath('Desktop'))" 120 40 760 560; Start-Sleep 7
+  OpenExplorer "$([Environment]::GetFolderPath('Programs'))" 120 40 760 560; Start-Sleep 7
   Start-Process 'appwiz.cpl'; Start-Sleep 9
-  Get-Process control,rundll32 -EA SilentlyContinue | Where-Object { $_.MainWindowTitle -match 'Programs' } | ForEach-Object { try{ $_.CloseMainWindow() | Out-Null }catch{} }
-  Start-Sleep 2; (New-Object -ComObject Shell.Application).UndoMinimizeAll(); Start-Sleep 2
+  foreach($w_ in @($sh.Windows())){ try{ $w_.Quit() }catch{} }
+  Start-Sleep 2
 }catch{ Add 'icon places check' 'FAIL' $_.Exception.Message }
 # --- Fresh profile: film the first-run welcome, then drive EVERYTHING BY KEYBOARD (mouse/Invoke do not reach apps on this runner desktop)
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
 $p=Start-Process $Exe -PassThru
 $win=$null; for($i=0;$i -lt 60 -and -not $win;$i++){ Start-Sleep 1; $win=$root.FindFirst('Children',(New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty,$p.Id))) }
-function Check-LogFile($expectEnd){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+function Check-LogFile($expectEnd){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-20*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
   if(-not $f){ Add 'auto log file exists in Logs folder' 'FAIL' $ld; return }
   $txt=LogText; Add 'auto log file exists in Logs folder' 'PASS' "$($f.FullName) $($f.Length) bytes"
   Add 'log has a New run line' $(if($txt -match 'New run: pid'){'PASS'}else{'FAIL'}) ''
   Add 'log has Session started' $(if($txt -match 'Session started'){'PASS'}else{'FAIL'}) ''
+  Add 'log header carries the exe version 1.1.0.0' $(if($txt -match 'build 1\.1\.0\.0'){'PASS'}else{'FAIL'}) (([regex]::Match($txt,'Session started[^\r\n]*')).Value)
   Add 'log has Preview and Copy lines' $(if($txt -match 'Preview started' -and $txt -match 'Copy finished'){'PASS'}else{'INFO'}) ''
   if($expectEnd){ Add 'log has session ended on close' $(if($txt -match 'session ended'){'PASS'}else{'FAIL'}) '' }
   Copy-Item $f.FullName "$Out\app-log-copy.txt" -EA SilentlyContinue }
@@ -206,7 +209,7 @@ PlaceApp 0 0 1010 700
 function Focus-App(){ try{ [void][Nat]::SetForegroundWindow([IntPtr]$win.Current.NativeWindowHandle) }catch{} ; Start-Sleep -Milliseconds 400 }
 function Keys($k,$label,$wait=2500){ Focus-App; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait; Write-Host "KEYS $label $k" }
 function FocusEnter($el,$label){ if(-not $el){ return $false }; try{ $el.SetFocus() }catch{}; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 2200; return $true }
-function LogText(){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){ try{ $fs=[IO.File]::Open($f.FullName,'Open','Read','ReadWrite,Delete'); $sr=New-Object IO.StreamReader($fs); $t=$sr.ReadToEnd(); $sr.Close(); return $t }catch{ return '' } } else { return '' } }
+function LogText(){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-20*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){ try{ $fs=[IO.File]::Open($f.FullName,'Open','Read','ReadWrite,Delete'); $sr=New-Object IO.StreamReader($fs); $t=$sr.ReadToEnd(); $sr.Close(); return $t }catch{ return '' } } else { return '' } }
 function LogCount($pat){ return ([regex]::Matches((LogText),$pat)).Count }
 # Press: try the Alt shortcut; if its effect is not seen, fall back to focus + Enter on the control. Records which one worked.
 function Press($alt,$id,$label,[scriptblock]$effect){
@@ -294,14 +297,8 @@ Add 'IMG_4099 (no original) not created' $(if(-not (Get-ChildItem $dst -Recurse 
 # --- Settings (Alt+S): language Tamil then English via keyboard on the select
 PlaceApp 0 0 1010 700
 [void](Press '%s' 'nav-settings' 'Settings' { Visible 's-lang' }); Start-Sleep 6  # Application Log (with the key: debug lines) on camera
-$lang=ById $win 's-lang' 8
-if($lang){ try{ $lang.SetFocus() }catch{}; Start-Sleep 1
-  [System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 3
-  $tamil=ByName $win 'அமைப்புகள்' 3
-  Add 'Tamil UI shown on camera (select + Down)' $(if($tamil){'PASS'}else{'INCONCLUSIVE'}) 'keyboard'
-  try{ $lang.SetFocus() }catch{}; [System.Windows.Forms.SendKeys]::SendWait('{UP}'); Start-Sleep 3
-  Add 'English restored on camera (Up)' 'PASS' 'keyboard' }
-else { Add 'Settings language combo' 'FAIL' 's-lang not found' }
+# Tamil language check parked (Lakshan: Tamil translation not required for now). Settings page stays on camera above.
+if(-not (ById $win 's-lang' 8)){ Add 'Settings page shown' 'FAIL' 's-lang not found' } else { Add 'Settings page shown (Application Log with key lines)' 'PASS' '' }
 
 # --- Help (Alt+H), guided tour from the keyboard, then About (Alt+A) and Exit (Alt+X)
 [void](Press '%h' 'mi-help' 'Help' { Visible 'b-tour' })

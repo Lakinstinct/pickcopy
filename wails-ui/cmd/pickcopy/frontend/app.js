@@ -137,7 +137,8 @@ function initShortcuts() {
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Enter') { const sv = document.getElementById('s-save'); if (sv && sv.offsetParent) { e.preventDefault(); sv.click(); } return; }
-    const code = e.code.replace(/^(Key|Digit)/, '').toUpperCase();
+    // Real keyboards give e.code (KeyP, Digit1). Synthetic keys (SendKeys, some remote tools) leave e.code empty, so fall back to e.key.
+    const code = (e.code ? e.code.replace(/^(Key|Digit)/, '') : (e.key || '')).toUpperCase();
     const hit = SHORTCUTS.find(([k]) => k === code); if (!hit) return;
     e.preventDefault();
     const el = document.querySelector(hit[1]); try { appendLog('shortcut Alt+' + hit[0] + ' -> ' + hit[1] + (el ? (el.disabled ? ' (disabled)' : ' click') : ' (not found)')); } catch (_) {} if (el && !el.disabled) el.click();
