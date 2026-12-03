@@ -232,6 +232,24 @@ if($w){ Keys '{ESC}' 'Esc = Skip for now' 2500
   if($still -and $still.Current.BoundingRectangle.Width -gt 0){ Finish-Early 'Esc did not close the welcome dialog' } }
 else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
 
+# --- Demo order: 4 Walkthrough (guided tour via Help), 5 Settings, 6 Help, 7 About, then Home for the folder steps
+PlaceApp 0 0 1010 700
+[void](Press '%h' 'mi-help' 'Help' { Visible 'b-tour' })
+$bt=ById $win 'b-tour' 8
+if($bt){ [void](FocusEnter $bt 'tour'); $tn=ById $win 'tour-next' 8
+  if($tn){ [void](FocusEnter $tn 'next'); [void](FocusEnter (ById $win 'tour-next' 3) 'next2') }
+  $ts=ById $win 'tour-skip' 5; if($ts){ [void](FocusEnter $ts 'skip') }
+  Add 'demo 4: walkthrough (guided tour) run on camera (keyboard)' $(if($tn){'PASS'}else{'FAIL'}) '' } else { Add 'demo 4: tour from Help' 'FAIL' 'b-tour not found' }
+Start-Sleep 3
+[void](Press '%s' 'nav-settings' 'Settings' { Visible 's-lang' }); Start-Sleep 7
+if(-not (ById $win 's-lang' 8)){ Add 'demo 5: Settings page shown' 'FAIL' 's-lang not found' } else { Add 'demo 5: Settings page shown (Application Log with key lines)' 'PASS' '' }
+[void](Press '%h' 'mi-help' 'Help' { Visible 'b-tour' }); Start-Sleep 7
+Add 'demo 6: Help page (keyboard shortcuts) shown' $(if(ById $win 'b-tour' 3){'PASS'}else{'FAIL'}) ''
+[void](Press '%a' 'mi-about' 'About' { Visible 'about-ok' }); Start-Sleep 4; Keys '{ESC}' 'Esc' 1500
+Add 'demo 7: About shown, closed with Esc' $(if(-not (ById $win 'about-ok' 1)){'PASS'}else{'INFO'}) ''
+Keys '%0' 'Alt+0 Home' 2500
+Add 'demo: back to Home (Alt+0)' $(if(ById $win 'btn-preview' 4){'PASS'}else{'FAIL'}) ''
+
 # --- Three folder picks: Alt+1/2/3 opens the native dialog, the path is typed slowly, Enter selects
 $labels=@('originals','client','copyto'); $paths=@($orig,$client,$dst); $keysets=@('%1','%2','%3')
 for($k=0;$k -lt 3;$k++){
@@ -312,20 +330,6 @@ foreach($n in $wantNames){
 Add 'copied JPEGs byte-identical to originals' $(if($ok -eq $tot -and $tot -eq 30){'PASS'}else{'FAIL'}) "$ok/$tot"
 Add 'the 5 names without an original are not in the output' $(if(-not (Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName.ToUpper() -in $goneNames })){'PASS'}else{'FAIL'}) ($goneNames -join ', ')
 
-# --- Settings (Alt+S): language Tamil then English via keyboard on the select
-PlaceApp 0 0 1010 700
-[void](Press '%s' 'nav-settings' 'Settings' { Visible 's-lang' }); Start-Sleep 6  # Application Log (with the key: debug lines) on camera
-# Tamil language check parked (Lakshan: Tamil translation not required for now). Settings page stays on camera above.
-if(-not (ById $win 's-lang' 8)){ Add 'Settings page shown' 'FAIL' 's-lang not found' } else { Add 'Settings page shown (Application Log with key lines)' 'PASS' '' }
-
-# --- Help (Alt+H), guided tour from the keyboard, then About (Alt+A) and Exit (Alt+X)
-[void](Press '%h' 'mi-help' 'Help' { Visible 'b-tour' })
-$bt=ById $win 'b-tour' 8
-if($bt){ [void](FocusEnter $bt 'tour'); $tn=ById $win 'tour-next' 8
-  if($tn){ [void](FocusEnter $tn 'next'); [void](FocusEnter (ById $win 'tour-next' 3) 'next2') }
-  $ts=ById $win 'tour-skip' 5; if($ts){ [void](FocusEnter $ts 'skip') }
-  Add 'guided tour run on camera (keyboard)' $(if($tn){'PASS'}else{'FAIL'}) '' } else { Add 'tour from Help' 'FAIL' 'b-tour not found' }
-[void](Press '%a' 'mi-about' 'About' { Visible 'about-ok' }); Keys '{ESC}' 'Esc' 1500
 Keys '%x' 'Alt+X Exit' 3000
 if(-not $p.HasExited){ $xb=ByName $win 'Exit' 3; if($xb){ [void](FocusEnter $xb 'exit') } }
 Add 'Exit closes the app' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) ''
