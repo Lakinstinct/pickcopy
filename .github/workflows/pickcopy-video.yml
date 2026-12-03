@@ -35,6 +35,10 @@ jobs:
           Pop-Location
           pwsh installer/build-installer.ps1 -Makensis $mk -ExePath bin\PickCopy.exe -ExtraDefine "ARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe"
           if(-not (Test-Path installer/PickCopy-amd64-setup-modern.exe)){ throw 'themed installer not built' }
+      - name: Outcome matrix (engine scenarios)
+        run: |
+          New-Item -ItemType Directory -Force ../ev | Out-Null
+          go test ./core -run TestScenarios -v -count=1 2>&1 | Tee-Object -FilePath ../ev/scenarios.txt
       - name: ffmpeg
         run: |
           if(-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)){ choco install ffmpeg -y --no-progress }
