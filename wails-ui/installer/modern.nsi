@@ -52,7 +52,7 @@
   !define LDS_CHIP3 "Fully local, no cloud"
 !endif
 !ifndef LDS_APP_CREDIT
-  !define LDS_APP_CREDIT "Inspired by Sanjay Kumar Swami's Studio Helper Software"
+  !define LDS_APP_CREDIT ""
 !endif
 
 
