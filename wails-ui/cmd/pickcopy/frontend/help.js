@@ -120,6 +120,11 @@ export const HELP_TOPICS = [
 <div class="hnote"><strong>Good to know:</strong> the list is also shown at the top of this Help page and as a tooltip on each control.</div>`
   },
   {
+    id: 'practice', tkey: 'help.t.practice', practice: true,
+    lead: 'Learn the shortcuts by doing them. Press the keys shown; PickCopy confirms each one and moves to the next. Nothing is actually run while you practise.',
+    body: '<div class="prac"></div>'
+  },
+  {
     id: 'logs', tkey: 'help.t.logs',
     lead: 'Every session writes a log you can keep with the job.',
     body: `
@@ -157,6 +162,70 @@ export const HELP_TOPICS = [
   }
 ];
 
+
+const PRACTICE_STEPS = [
+  { label: 'Move to the next control', hint: 'Tab', test: e => e.key === 'Tab' && !e.shiftKey },
+  { label: 'Move back to the previous control', hint: 'Shift+Tab', test: e => e.key === 'Tab' && e.shiftKey },
+  { label: 'Choose the Originals folder', hint: 'Alt+1', code: 'Digit1' },
+  { label: 'Choose the Client selection folder', hint: 'Alt+2', code: 'Digit2' },
+  { label: 'Choose the Copy To folder', hint: 'Alt+3', code: 'Digit3' },
+  { label: 'Run Preview', hint: 'Alt+P', code: 'KeyP' },
+  { label: 'Copy files', hint: 'Alt+C', code: 'KeyC' },
+  { label: 'Save the missing list', hint: 'Alt+M', code: 'KeyM' },
+  { label: 'Pick the JPG only file type', hint: 'Alt+6', code: 'Digit6' },
+  { label: 'Toggle Ignore case', hint: 'Alt+I', code: 'KeyI' },
+  { label: 'Open Settings', hint: 'Alt+S', code: 'KeyS' },
+  { label: 'Go back Home', hint: 'Alt+0', code: 'Digit0' },
+  { label: 'Open Help', hint: 'Alt+H (or F1)', test: e => (e.altKey && e.code === 'KeyH') || e.key === 'F1' },
+  { label: 'Close a dialog', hint: 'Esc', test: e => e.key === 'Escape' },
+  { label: 'Exit PickCopy', hint: 'Alt+X', code: 'KeyX' },
+];
+
+// Practice mode swallows the keys it checks, so nothing real runs while practising.
+function mountPractice(el) {
+  let step = 0, done = false, flash = '';
+  const draw = () => {
+    const total = PRACTICE_STEPS.length;
+    if (done) {
+      el.innerHTML = `<div class="pdone" role="status"><strong>All ${total} steps done.</strong> You now know every main shortcut.</div><button type="button" class="btn primary" id="prac-again">Practise again</button>`;
+      el.querySelector('#prac-again').onclick = () => { step = 0; done = false; flash = ''; draw(); };
+      return;
+    }
+    const s = PRACTICE_STEPS[step];
+    const dots = PRACTICE_STEPS.map((_, i) => `<span class="pdot ${i < step ? 'ok' : i === step ? 'now' : ''}"></span>`).join('');
+    el.innerHTML = `<div class="pdots" aria-hidden="true">${dots}</div>
+<p class="pstep">Step ${step + 1} of ${total}</p>
+<p class="ptask" role="status">${s.label}</p>
+<p class="pkeys">Press <kbd>${s.hint}</kbd></p>
+<p class="pflash" role="status">${flash}</p>
+<button type="button" class="btn" id="prac-skip">Skip this step</button> <button type="button" class="btn" id="prac-restart">Start over</button>`;
+    el.querySelector('#prac-skip').onclick = () => advance(false);
+    el.querySelector('#prac-restart').onclick = () => { step = 0; flash = ''; draw(); };
+  };
+  const advance = ok => {
+    const s = PRACTICE_STEPS[step];
+    flash = ok ? `Correct: ${s.hint} works.` : '';
+    step++; if (step >= PRACTICE_STEPS.length) done = true;
+    draw();
+  };
+  const onKey = e => {
+    if (!el.isConnected) { window.removeEventListener('keydown', onKey, true); return; }
+    if (el.offsetParent === null || done) return;
+    if (e.key === 'Alt' || e.key === 'Shift' || e.key === 'Control') return;
+    const s = PRACTICE_STEPS[step];
+    const buttonFocused = (e.key === 'Enter' || e.key === ' ') && e.target && e.target.closest && e.target.closest('button');
+    if (buttonFocused) return; // let Skip / Start over work from the keyboard
+    const hit = s.test ? s.test(e) : (e.altKey && !e.ctrlKey && e.code === s.code);
+    if (hit) { e.preventDefault(); e.stopImmediatePropagation(); advance(true); return; }
+    if (e.altKey || e.key === 'F1') { // a different shortcut: swallow it, say what was expected
+      e.preventDefault(); e.stopImmediatePropagation();
+      const f = el.querySelector('.pflash'); if (f) f.textContent = `Not quite. For this step press ${s.hint}.`;
+    }
+  };
+  window.addEventListener('keydown', onKey, true);
+  draw();
+}
+
 export function renderHelp(root, t) {
   const nav = root.querySelector('.helpnav');
   const body = root.querySelector('.helpbody');
@@ -176,6 +245,7 @@ export function renderHelp(root, t) {
     content = `<p class="hlead">${lead}</p>` + content;
     body.innerHTML = `<h3 class="ht">${t(topic.tkey)}</h3>${content}`;
     body.scrollTop = 0;
+    if (topic.practice) mountPractice(body.querySelector('.prac'));
   };
   HELP_TOPICS.forEach((topic, i) => {
     const b = document.createElement('button');
