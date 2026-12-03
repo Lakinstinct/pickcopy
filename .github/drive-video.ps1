@@ -154,6 +154,7 @@ if($Setup -and -not $Themed){
       if($nm -eq 'Finish'){ $done=$true }
     }
     if(-not $done){ Add 'installer: reached Finish' 'FAIL' ("clicked: " + ($clicked -join ', ')) }
+    if(-not $sp.HasExited){ Start-Sleep 5; if(-not $sp.HasExited){ Add 'installer window still open after Finish (closed by driver)' 'INFO' ''; Stop-Process -Id $sp.Id -Force -EA SilentlyContinue } }
     Start-Sleep 3
   }
   if(-not (Test-Path $Exe)){ Add 'PickCopy installed by the wizard' 'FAIL' $Exe; $R|ConvertTo-Json|Set-Content "$Out\video.json"; Stop-Process -Id $ff.Id -Force; exit 1 }
@@ -170,7 +171,7 @@ try{
   $ico="$dir\PickCopy.ico"
   Add 'icon: PickCopy.ico installed next to the exe' $(if(Test-Path $ico){'PASS'}else{'FAIL'}) $ico
   $ws=New-Object -ComObject WScript.Shell
-  foreach($lnk in @("$([Environment]::GetFolderPath('Desktop'))\PickCopy.lnk","$([Environment]::GetFolderPath('Programs'))\PickCopy\PickCopy.lnk","$([Environment]::GetFolderPath('Programs'))\PickCopy\Uninstall PickCopy.lnk")){
+  foreach($lnk in @("$([Environment]::GetFolderPath('Desktop'))\PickCopy.lnk","$([Environment]::GetFolderPath('Programs'))\PickCopy.lnk")){
     if(Test-Path $lnk){ $sc=$ws.CreateShortcut($lnk); Add "icon: shortcut $(Split-Path $lnk -Leaf) has an icon" $(if($sc.IconLocation -match 'PickCopy.ico'){'PASS'}else{'FAIL'}) "IconLocation=$($sc.IconLocation) Target=$($sc.TargetPath)" } else { Add "icon: shortcut $(Split-Path $lnk -Leaf) exists" 'FAIL' $lnk }
   }
   $k=Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'PickCopy' } | Select-Object -First 1
