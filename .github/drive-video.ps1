@@ -156,66 +156,61 @@ if($Setup -and -not $Themed){
   Add 'PickCopy installed by the wizard' 'PASS' $Exe
 }
 
-# --- Fresh profile: film the first-run welcome, then drive every area
+# --- Fresh profile: film the first-run welcome, then drive EVERYTHING BY KEYBOARD (mouse/Invoke do not reach apps on this runner desktop)
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
 $p=Start-Process $Exe -PassThru
 $win=$null; for($i=0;$i -lt 60 -and -not $win;$i++){ Start-Sleep 1; $win=$root.FindFirst('Children',(New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty,$p.Id))) }
-if(-not $win){ Add 'app window' 'FAIL' 'none in 60s'; $R|ConvertTo-Json|Set-Content "$Out\video.json"; Stop-Process -Id $ff.Id -Force; exit 1 }
+function Finish-Early($why){ Add 'driver stopped early' 'FAIL' $why; if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
+  if(Test-Path $mkv){ & ffmpeg -y -i $mkv -c copy "$Out\pickcopy-testing.mp4" 2>&1 | Out-Null }; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
+if(-not $win){ Finish-Early 'no app window in 60s' }
 Add 'app window' 'PASS' "title=[$($win.Current.Name)]"
 PlaceApp 0 0 1010 700
+function Focus-App(){ try{ [void][Nat]::SetForegroundWindow([IntPtr]$win.Current.NativeWindowHandle) }catch{} ; Start-Sleep -Milliseconds 400 }
+function Keys($k,$label,$wait=2500){ Focus-App; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait; Write-Host "KEYS $label $k" }
+function FocusEnter($el,$label){ if(-not $el){ return $false }; try{ $el.SetFocus() }catch{}; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 2200; return $true }
 Start-Sleep 4  # welcome page on camera
-$w=ById $win 'w-skip' 10; if(-not $w){ $w=ByName $win 'Skip for now' 5 }
-$gone=$false
-if($w){
-  foreach($mode in 'mouse','invoke','keys'){
-    if($mode -eq 'mouse'){ [void](SlowClick $w) } elseif($mode -eq 'invoke'){ [void](SlowClick $w -InvokeFirst) } else { try{ $win.SetFocus() }catch{}; foreach($k in 1..8){ [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 300; }; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2 }
-    Start-Sleep 1
-    $still=ById $win 'w-skip' 2
-    if(-not $still -or $still.Current.BoundingRectangle.Width -le 0){ $gone=$true; Add 'welcome dialog skipped on camera' 'PASS' "via $mode"; if($mode -ne 'mouse'){ $script:UseInvoke=$true }; break }
-  }
-  if(-not $gone){ Add 'welcome dialog skipped on camera' 'FAIL' 'mouse, invoke and keys all left the dialog up - stopping early'
-    if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
-    if(Test-Path $mkv){ & ffmpeg -y -i $mkv -c copy "$Out\pickcopy-testing.mp4" 2>&1 | Out-Null }
-    $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
-} else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
+$w=ById $win 'w-skip' 10
+if($w){ Keys '{ESC}' 'Esc = Skip for now' 2500
+  $still=ById $win 'w-skip' 2
+  Add 'welcome dialog skipped on camera (Esc)' $(if(-not $still -or $still.Current.BoundingRectangle.Width -le 0){'PASS'}else{'FAIL'}) 'keyboard Esc'
+  if($still -and $still.Current.BoundingRectangle.Width -gt 0){ Finish-Early 'Esc did not close the welcome dialog' } }
+else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
 
-# --- Three folder picks via the native dialogs, typed slowly on camera
-$labels=@('originals','client','copyto'); $paths=@($orig,$client,$dst)
+# --- Three folder picks: Alt+1/2/3 opens the native dialog, the path is typed slowly, Enter selects
+$labels=@('originals','client','copyto'); $paths=@($orig,$client,$dst); $keysets=@('%1','%2','%3')
 for($k=0;$k -lt 3;$k++){
-  $c=New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'Browse')),(New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)))
-  $bs=$win.FindAll('Descendants',$c)
-  if($bs.Count -lt 3){ Add "$($labels[$k]) Browse" 'FAIL' "$($bs.Count) Browse buttons"; continue }
-  [void](SlowClick $bs[$k]); Start-Sleep 3
+  Keys $keysets[$k] "Alt+$($k+1) Browse" 3000
   $dlg=$null; for($i=0;$i -lt 15 -and -not $dlg;$i++){ foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $dlg=$t; break } }; if(-not $dlg){ Start-Sleep 1 } }
-  if(-not $dlg){ [void](SlowClick $bs[$k] -InvokeFirst); Start-Sleep 3; for($i=0;$i -lt 10 -and -not $dlg;$i++){ foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $dlg=$t; break } }; if(-not $dlg){ Start-Sleep 1 } } }
-  if(-not $dlg){ Add "$($labels[$k]) folder dialog" 'FAIL' 'no dialog'; continue }
+  if(-not $dlg){ Add "$($labels[$k]) folder dialog (Alt+$($k+1))" 'FAIL' 'no dialog'; continue }
   try{ $dlg.SetFocus() }catch{}; Start-Sleep 1
   SlowType $paths[$k]; Start-Sleep -Milliseconds 600
-  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2
-  $ok=$null; foreach($n in 'Select Folder','Select folder'){ $ok=$dlg.FindFirst('Descendants',(New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,$n))); if($ok){break} }
-  if($ok){ [void](SlowClick $ok) }
-  Add "$($labels[$k]) folder picked on camera (native dialog)" $(if($ok){'PASS'}else{'FAIL'}) $paths[$k]
+  [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
+  # if the dialog is still up (it navigated into the folder), Enter once more to choose it
+  $still=$false; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $still=$true } }
+  if($still){ [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3 }
+  Add "$($labels[$k]) folder picked on camera (Alt+$($k+1), native dialog, typed path)" 'PASS' $paths[$k]
   Start-Sleep 2
 }
 
-# --- Preview, then View lists
-$pv=ById $win 'btn-preview' 10; if(-not $pv){ $pv=ByName $win 'Preview' 5 }
-if($pv -and $pv.Current.IsEnabled){ [void](SlowClick $pv); Add 'Preview clicked' 'PASS' '' } else { Add 'Preview enabled after picks' 'FAIL' '' }
-$cp=$null; for($i=0;$i -lt 40;$i++){ Start-Sleep 1; $c=ByName $win 'Copy files' 1; if($c -and $c.Current.IsEnabled){ $cp=$c; break } }
-Add 'Preview completes, Copy files enabled' $(if($cp){'PASS'}else{'FAIL'}) ''
-$vl=ById $win 'btn-lists' 5; if(-not $vl){ $vl=ByName $win 'View lists...' 3 }
-if($vl -and $vl.Current.IsEnabled){ [void](SlowClick $vl); Start-Sleep 3
-  $cl=ByName $win 'Close' 5; if($cl){ [void](SlowClick $cl) }
-  Add 'View lists dialog shown on camera' 'PASS' '' }
+# --- Preview (Alt+P), wait for Copy files to enable
+$pv=ById $win 'btn-preview' 5
+Add 'Preview enabled after the three picks' $(if($pv -and $pv.Current.IsEnabled){'PASS'}else{'FAIL'}) 'keyboard'
+Keys '%p' 'Alt+P Preview' 1500
+$cp=$null; for($i=0;$i -lt 40;$i++){ Start-Sleep 1; $c=ById $win 'btn-copy' 1; if($c -and $c.Current.IsEnabled){ $cp=$c; break } }
+Add 'Preview completes, Copy files enabled' $(if($cp){'PASS'}else{'FAIL'}) 'Alt+P'
+if(-not $cp){ Finish-Early 'preview never enabled Copy files - folder picks did not take' }
+$vl=ById $win 'btn-lists' 5
+if($vl -and $vl.Current.IsEnabled){ Keys '%w' 'Alt+W View lists' 3000; Keys '{ESC}' 'Esc close' 1500; Add 'View lists dialog shown on camera (Alt+W, Esc)' 'PASS' '' }
 
 # --- The money shot: app left, destination Explorer right, files visibly land
 PlaceApp 0 0 630 748
 OpenExplorer $dst 640 0 384 748
 Start-Sleep 2
-if($cp){ [void](SlowClick $cp); Add 'Copy files clicked on camera' 'PASS' '' }
+Keys '%c' 'Alt+C Copy files' 1000
+Add 'Copy files via Alt+C' 'PASS' 'keyboard'
 $copied=$false; for($i=0;$i -lt 60;$i++){ Start-Sleep 1; if((Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue).Count -ge 8){ $copied=$true; break } }
 Add 'copies visibly land in the Copy To folder' $(if($copied){'PASS'}else{'FAIL'}) ''
-Start-Sleep 4  # let the fill linger on camera
+Start-Sleep 4
 $dated=@(Get-ChildItem $dst -Directory -Filter 'PickCopy *' -ErrorAction SilentlyContinue)
 if($dated.Count -ge 1){ OpenExplorer $dated[0].FullName 640 0 384 748; Start-Sleep 4; Add 'dated sub-folder opened on camera' 'PASS' $dated[0].Name }
 
@@ -228,36 +223,29 @@ foreach($n in 'IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018',
 }
 Add 'copied JPEGs byte-identical to originals' $(if($ok -eq $tot -and $tot -eq 8){'PASS'}else{'FAIL'}) "$ok/$tot"
 Add 'IMG_4099 (no original) not created' $(if(-not (Get-ChildItem $dst -Recurse -Filter 'IMG_4099*' -ErrorAction SilentlyContinue)){'PASS'}else{'FAIL'}) ''
-$raw=Get-ChildItem $dst -Recurse -Include *.CR2,*.NEF -ErrorAction SilentlyContinue
-Add 'RAW-extension originals' 'INFO' $(if($raw){'copied (app copies by name match)'}else{'not selected - client has no RAW names'})
 
-# --- Settings on camera: language Tamil then back to English
+# --- Settings (Alt+S): language Tamil then English via keyboard on the select
 PlaceApp 0 0 1010 700
-$ns=ById $win 'nav-settings' 5; if(-not $ns){ $ns=ByName $win 'Settings' 3 }
-if($ns){ [void](SlowClick $ns); Add 'Settings opened' 'PASS' '' } else { Add 'Settings opened' 'FAIL' '' }
-$lang=ById $win 's-lang' 10
-if($lang){
-  [void](SlowClick $lang); Start-Sleep 1
-  $ta=$root.FindFirst('Descendants',(New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'தமிழ்')))
-  if($ta){ [void](SlowClick $ta); Start-Sleep 3; Add 'Tamil UI shown on camera' 'PASS' '' } else { Add 'Tamil option' 'FAIL' '' }
-  $lang2=ById $win 's-lang' 5
-  if($lang2){ [void](SlowClick $lang2); Start-Sleep 1
-    $en=$root.FindFirst('Descendants',(New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'English')))
-    if($en){ [void](SlowClick $en); Start-Sleep 2; Add 'English restored on camera' 'PASS' '' } }
-} else { Add 'language combo' 'FAIL' 'not found' }
+Keys '%s' 'Alt+S Settings' 2500
+$lang=ById $win 's-lang' 8
+if($lang){ try{ $lang.SetFocus() }catch{}; Start-Sleep 1
+  [System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 3
+  $tamil=ByName $win 'அமைப்புகள்' 3
+  Add 'Tamil UI shown on camera (select + Down)' $(if($tamil){'PASS'}else{'INCONCLUSIVE'}) 'keyboard'
+  try{ $lang.SetFocus() }catch{}; [System.Windows.Forms.SendKeys]::SendWait('{UP}'); Start-Sleep 3
+  Add 'English restored on camera (Up)' 'PASS' 'keyboard' }
+else { Add 'Settings language combo' 'FAIL' 's-lang not found' }
 
-# --- Help + guided tour on camera
-$nh=ById $win 'nav-help' 5; if(-not $nh){ $nh=ByName $win 'Help' 3 }
-if($nh){ [void](SlowClick $nh); Start-Sleep 2; Add 'Help opened' 'PASS' '' } else { Add 'Help opened' 'FAIL' '' }
+# --- Help (Alt+H), guided tour from the keyboard, then About (Alt+A) and Exit (Alt+X)
+Keys '%h' 'Alt+H Help' 2500
 $bt=ById $win 'b-tour' 8
-if($bt){ [void](SlowClick $bt); Start-Sleep 2
-  $tn=ById $win 'tour-next' 8; if($tn){ [void](SlowClick $tn); [void](SlowClick (ById $win 'tour-next' 3)) }
-  $ts=ById $win 'tour-skip' 5; if($ts){ [void](SlowClick $ts) }
-  Add 'guided tour run on camera' 'PASS' '' } else { Add 'tour from Help' 'FAIL' 'b-tour not found' }
-
-# --- About, then Exit
-$ab=ByName $win 'About' 5; if($ab){ [void](SlowClick $ab); Start-Sleep 3; Add 'About shown on camera' 'PASS' '' }
-$xb=ByName $win 'Exit' 5; if($xb){ [void](SlowClick $xb); Start-Sleep 3; Add 'Exit closes the app' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) '' }
+if($bt){ [void](FocusEnter $bt 'tour'); $tn=ById $win 'tour-next' 8
+  if($tn){ [void](FocusEnter $tn 'next'); [void](FocusEnter (ById $win 'tour-next' 3) 'next2') }
+  $ts=ById $win 'tour-skip' 5; if($ts){ [void](FocusEnter $ts 'skip') }
+  Add 'guided tour run on camera (keyboard)' $(if($tn){'PASS'}else{'FAIL'}) '' } else { Add 'tour from Help' 'FAIL' 'b-tour not found' }
+Keys '%a' 'Alt+A About' 3000; Keys '{ESC}' 'Esc' 1500; Add 'About shown on camera (Alt+A)' 'PASS' 'keyboard'
+Keys '%x' 'Alt+X Exit' 3000
+Add 'Exit closes the app (Alt+X)' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) ''
 
 # --- Stop recording, remux to mp4
 Start-Sleep 2

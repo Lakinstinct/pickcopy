@@ -118,6 +118,31 @@ function setProgress(p, cls = '') {
   $('#fill').style.width = p + '%'; $('#fill').className = 'fill ' + cls; $('#pct').textContent = p + '%';
 }
 
+
+/* ---------- keyboard shortcuts (Alt + key). One table drives the handler, tooltips and the Help list ---------- */
+const SHORTCUTS = [
+  ['1', '[data-pick=orig]', 'Choose Originals folder'], ['2', '[data-pick=client]', 'Choose Client selection folder'], ['3', '[data-pick=out]', 'Choose Copy To folder'],
+  ['V', '#b-paste', 'Paste names'], ['L', '#b-list', 'Load list'], ['R', '#b-reset', 'Reset'],
+  ['P', '#btn-preview', 'Preview'], ['C', '#btn-copy', 'Copy files'], ['M', '#btn-missing', 'Save missing list'], ['W', '#btn-lists', 'View lists'], ['T', '#btn-stop', 'Stop'],
+  ['4', 'input[name=ft][value=all]', 'File types: All'], ['5', 'input[name=ft][value=raw]', 'File types: RAW only'], ['6', 'input[name=ft][value=jpg]', 'File types: JPG only'],
+  ['I', '#o-ci', 'Ignore case'], ['K', '#o-keep', 'Keep sub-folders'], ['Z', '#o-size', 'Verify size after copy'], ['G', '#o-sum', 'Verify checksum'], ['D', '#o-dated', 'Put copies in a dated sub-folder'],
+  ['0', '#side .nav[data-view=home]', 'Home'], ['S', '#nav-settings', 'Settings'], ['H', '#mi-help', 'Help (also F1)'], ['A', '#mi-about', 'About'], ['X', '#side .nav[data-act=exit]', 'Exit'],
+];
+function initShortcuts() {
+  SHORTCUTS.forEach(([k, sel, name]) => { const el = document.querySelector(sel); if (el) el.title = (el.title ? el.title + ' ' : '') + '(Alt+' + k + ')'; });
+  const card = document.getElementById('kb-card');
+  if (card) card.innerHTML = '<h3>Keyboard shortcuts</h3><ul class="kb">' + SHORTCUTS.map(([k, , n]) => '<li><kbd>Alt+' + k + '</kbd> ' + n + '</li>').join('') + '<li><kbd>Alt+Enter</kbd> Save settings</li><li><kbd>Esc</kbd> Close a dialog</li></ul>';
+  document.addEventListener('keydown', e => {
+    if (!e.altKey || e.ctrlKey || e.metaKey) return;
+    if (document.querySelector('dialog[open]')) return;
+    if (e.key === 'Enter') { const sv = document.getElementById('s-save'); if (sv && sv.offsetParent) { e.preventDefault(); sv.click(); } return; }
+    const code = e.code.replace(/^(Key|Digit)/, '').toUpperCase();
+    const hit = SHORTCUTS.find(([k]) => k === code); if (!hit) return;
+    e.preventDefault();
+    const el = document.querySelector(hit[1]); if (el && !el.disabled) el.click();
+  });
+}
+
 /* ---------- inputs ---------- */
 async function browse(w) {
   if (S.busy) return;
@@ -371,6 +396,7 @@ function act(n) {
   $('#exit-keep').onclick = () => $('#dlg-exit').close();
   $('#exit-stop').onclick = () => { $('#dlg-exit').close(); api.Exit(true); };
   document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); showView('help'); } });
+  initShortcuts();
 
   // Backend events
   on('pickcopy:log', appendLog);
