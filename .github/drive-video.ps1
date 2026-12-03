@@ -146,7 +146,7 @@ if($Setup -and -not $Themed){
       Start-Sleep 3
       $r=$b.Current.BoundingRectangle; Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 800
       $inv=$false; $hw=[IntPtr]$iw.Current.NativeWindowHandle; $bh=[Nat]::GetDlgItem($hw,1)
-      if($bh -ne [IntPtr]::Zero){ [void][Nat]::SendMessage($bh,0xF5,[IntPtr]::Zero,[IntPtr]::Zero); $inv=$true }
+      if($bh -ne [IntPtr]::Zero){ [void][TH]::Send($bh,0xF5,[IntPtr]::Zero,[IntPtr]::Zero); $inv=$true }
       if(-not $inv){ try{ $ip=$b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{} }
       if(-not $inv){ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
       $clicked+=$nm; Add "installer: clicked [$nm] on camera" 'PASS' $(if($inv){'invoke-or-BM_CLICK'}else{'mouse'})
