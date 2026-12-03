@@ -52,6 +52,11 @@ jobs:
           $exe="$env:LOCALAPPDATA\Programs\PickCopy\PickCopy.exe"
           pwsh -File ../.github/drive-video.ps1 -Exe $exe -Out "$PWD/../ev" -Base 'C:\pc-video' -Setup $setupPath
           Get-Content ../ev/video.json
+      - name: Keep the Windows test installer
+        if: always()
+        run: |
+          New-Item -ItemType Directory -Force ../ev | Out-Null
+          if(Test-Path installer/PickCopy-amd64-setup.exe){ Copy-Item installer/PickCopy-amd64-setup.exe ../ev/PickCopy-1.1.0.0-Setup.exe }
       - name: Poster frames
         if: always()
         run: |
