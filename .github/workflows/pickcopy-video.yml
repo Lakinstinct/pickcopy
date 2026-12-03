@@ -32,10 +32,9 @@ jobs:
           $mk="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
           Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile installer/MicrosoftEdgeWebview2Setup.exe
           Push-Location installer
-          & $mk "-DARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe" project.nsi
-          if($LASTEXITCODE -ne 0){throw 'makensis'}
           Pop-Location
-          if(-not (Test-Path installer/PickCopy-amd64-setup.exe)){ throw 'installer not built' }
+          pwsh installer/build-installer.ps1 -Makensis $mk -ExePath bin\PickCopy.exe -ExtraDefine "ARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe"
+          if(-not (Test-Path installer/PickCopy-amd64-setup-modern.exe)){ throw 'themed installer not built' }
       - name: ffmpeg
         run: |
           if(-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)){ choco install ffmpeg -y --no-progress }
@@ -44,9 +43,9 @@ jobs:
         timeout-minutes: 20
         run: |
           New-Item -ItemType Directory -Force ../ev | Out-Null
-          $setupPath=(Get-Item installer/PickCopy-amd64-setup.exe).FullName
+          $setupPath=(Get-Item installer/PickCopy-amd64-setup-modern.exe).FullName
           $exe="$env:LOCALAPPDATA\Programs\PickCopy\PickCopy.exe"
-          pwsh -File ../.github/drive-video.ps1 -Exe $exe -Out "$PWD/../ev" -Base 'C:\pc-video' -Setup $setupPath
+          pwsh -File ../.github/drive-video.ps1 -Exe $exe -Out "$PWD/../ev" -Base 'C:\pc-video' -Setup $setupPath -Themed
           Get-Content ../ev/video.json
       - name: Poster frames
         if: always()

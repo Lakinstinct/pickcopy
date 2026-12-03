@@ -2,7 +2,7 @@
 # with slow human-like cursor moves and clicks, every app area, and real seeded
 # images visibly landing in the Copy To folder. ffmpeg gdigrab records the
 # desktop (cursor drawn in). Writes video.json checks - PASS/FAIL, never blurred.
-param([string]$Exe,[string]$Out,[string]$Base,[string]$Setup='')
+param([string]$Exe,[string]$Out,[string]$Base,[string]$Setup='',[switch]$Themed)
 $ErrorActionPreference='Continue'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
 Add-Type -TypeDefinition @'
@@ -15,6 +15,47 @@ using System;using System.Runtime.InteropServices;
 public class Nat { [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h,int id); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }
 '@
 if(-not ([System.Management.Automation.PSTypeName]'Nat').Type){ Write-Host 'FATAL: Add-Type Nat failed'; exit 1 }
+
+Add-Type -TypeDefinition @'
+using System;using System.Runtime.InteropServices;using System.Collections.Generic;
+public class TH {
+ public struct RECT{public int Left,Top,Right,Bottom;}
+ public delegate bool CB(IntPtr h,IntPtr l);
+ [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h,uint m,IntPtr w,IntPtr l);
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h,out RECT r);
+ [DllImport("user32.dll")] public static extern bool EnumChildWindows(IntPtr p,CB cb,IntPtr l);
+ [DllImport("user32.dll")] public static extern bool EnumWindows(CB cb,IntPtr l);
+ [DllImport("user32.dll")] public static extern int GetClassName(IntPtr h,System.Text.StringBuilder s,int n);
+ [DllImport("user32.dll")] public static extern long GetWindowLong(IntPtr h,int i);
+ [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
+ [DllImport("user32.dll")] public static extern IntPtr SendMessageTimeout(IntPtr h,uint m,IntPtr w,IntPtr l,uint f,uint t,out IntPtr r);
+ static List<IntPtr> kids; static IntPtr found; static uint wp; static int best;
+ static bool C(IntPtr h,IntPtr l){ kids.Add(h); return true; }
+ static bool M(IntPtr h,IntPtr l){ uint pid; GetWindowThreadProcessId(h,out pid); if(pid!=wp||!IsWindowVisible(h)) return true; RECT r; if(!GetWindowRect(h,out r)) return true; int w=r.Right-r.Left,hh=r.Bottom-r.Top; if(w<200||hh<100) return true; if(w*hh>best){best=w*hh;found=h;} return true; }
+ public static IntPtr Top(uint pid){ wp=pid; found=IntPtr.Zero; best=0; EnumWindows(new CB(M),IntPtr.Zero); return found; }
+ // bottom-row bitmap statics, sorted left to right: returns "hwnd,x,y,w,h;..."
+ public static string Row(IntPtr root){ kids=new List<IntPtr>(); EnumChildWindows(root,new CB(C),IntPtr.Zero);
+  var l=new List<string>(); int maxY=-1; var items=new List<long[]>();
+  foreach(var h in kids){ var sb=new System.Text.StringBuilder(64); GetClassName(h,sb,64); var c=sb.ToString(); if(c!="Button"&&c!="Static") continue;
+   long st=GetWindowLong(h,-16); if((st&0x80)==0 && (st&0x1F)!=0x0E) continue; RECT r; GetWindowRect(h,out r); items.Add(new long[]{(long)h,r.Left,r.Top,r.Right-r.Left,r.Bottom-r.Top}); if(r.Top>maxY) maxY=r.Top; }
+  foreach(var it in items){ if(it[2]>=maxY-10) l.Add(it[0]+","+it[1]+","+it[2]+","+it[3]+","+it[4]); }
+  l.Sort((a,b)=>long.Parse(a.Split(',')[1]).CompareTo(long.Parse(b.Split(',')[1])));
+  return string.Join(";",l); }
+ public static void Click(IntPtr h){ IntPtr lp=(IntPtr)(10|(10<<16)); PostMessage(h,0x0201,(IntPtr)1,lp); System.Threading.Thread.Sleep(90); PostMessage(h,0x0202,IntPtr.Zero,lp); }
+ public static bool Send(IntPtr h,uint m,IntPtr w,IntPtr l){ IntPtr r; return SendMessageTimeout(h,m,w,l,3,3000,out r)!=IntPtr.Zero; }
+}
+'@
+function ThemedClick([int]$procId,[string]$which){
+  $h=[IntPtr]0; for($i=0;$i -lt 12 -and $h -eq [IntPtr]0;$i++){ $h=[TH]::Top([uint32]$procId); if($h -eq [IntPtr]0){ Start-Sleep 1 } }
+  if($h -eq [IntPtr]0){ return '' }
+  $row=@([TH]::Row($h) -split ';' | Where-Object { $_ })
+  if($row.Count -eq 0){ return '' }
+  $f= if($which -eq 'primary'){ $row[-1] } else { $row[0] }
+  $a=$f -split ','
+  Glide ([int]($a[1]+$a[3]/2)) ([int]($a[2]+$a[4]/2)); Start-Sleep -Milliseconds 900
+  [TH]::Click([IntPtr][long]$a[0]); return "themed bitmap button at $($a[1]),$($a[2]) of $($row.Count)"
+}
 $R=@(); function Add($n,$s,$d){ $script:R+=[pscustomobject]@{check=$n;result=$s;detail=$d}; Write-Host "ROW [$s] $n - $d" }
 $AE=[System.Windows.Automation.AutomationElement]; $root=$AE::RootElement
 function Glide($x,$y){ $p=[System.Windows.Forms.Cursor]::Position; for($i=1;$i -le 14;$i++){ [Win.Mouse]::SetCursorPos([int]($p.X+($x-$p.X)*$i/14),[int]($p.Y+($y-$p.Y)*$i/14)); Start-Sleep -Milliseconds 30 } }
@@ -65,7 +106,26 @@ Start-Sleep 3
 Add 'ffmpeg recording started' $(if(-not $ff.HasExited){'PASS'}else{'FAIL'}) "pid=$($ff.Id)"
 
 # --- Installer on camera: run the real setup wizard (not silent) and click through it
-if($Setup){
+if($Setup -and $Themed){
+  $sp=Start-Process $Setup -PassThru
+  $ok=$false; for($i=0;$i -lt 40;$i++){ Start-Sleep 1; if([TH]::Top([uint32]$sp.Id) -ne [IntPtr]0){ $ok=$true; break } }
+  if(-not $ok){ Add 'themed installer window' 'FAIL' 'none in 40s' } else {
+    Add 'themed installer window' 'PASS' ''
+    Start-Sleep 5   # Welcome page on camera
+    $d=ThemedClick $sp.Id 'primary'; Add 'themed installer: Install clicked on camera' $(if($d){'PASS'}else{'FAIL'}) $d
+    $done=$false; for($i=0;$i -lt 90;$i++){ Start-Sleep 2; if((Test-Path $Exe) -and (Test-Path (Join-Path (Split-Path $Exe) 'uninstall.exe'))){ $done=$true; break } }
+    Add 'themed installer: files installed' $(if($done){'PASS'}else{'FAIL'}) $Exe
+    $top=[TH]::Top([uint32]$sp.Id); if($top -ne [IntPtr]0){ [void][TH]::Send($top,0x0408,[IntPtr]1,[IntPtr]1) }
+    Start-Sleep 5   # Finish page on camera
+    $d=ThemedClick $sp.Id 'primary'; Add 'themed installer: Finish clicked on camera' $(if($d){'PASS'}else{'FAIL'}) $d
+    Start-Sleep 8
+    Get-Process PickCopy -EA SilentlyContinue | Stop-Process -Force
+    Start-Sleep 2
+  }
+  if(-not (Test-Path $Exe)){ Add 'PickCopy installed by the wizard' 'FAIL' $Exe; $R|ConvertTo-Json|Set-Content "$Out\video.json"; Stop-Process -Id $ff.Id -Force; exit 1 }
+  Add 'PickCopy installed by the wizard' 'PASS' $Exe
+}
+if($Setup -and -not $Themed){
   $sp=Start-Process $Setup -PassThru
   $iw=$null; for($i=0;$i -lt 40 -and -not $iw;$i++){ Start-Sleep 1; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $sp.Id -and $t.Current.BoundingRectangle.Width -gt 100){ $iw=$t; break } } }
   if(-not $iw){ Add 'installer wizard window' 'FAIL' 'no wizard window in 40s' }
