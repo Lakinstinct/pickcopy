@@ -160,7 +160,15 @@ if($Setup -and -not $Themed){
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
 $p=Start-Process $Exe -PassThru
 $win=$null; for($i=0;$i -lt 60 -and -not $win;$i++){ Start-Sleep 1; $win=$root.FindFirst('Children',(New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty,$p.Id))) }
-function Finish-Early($why){ Add 'driver stopped early' 'FAIL' $why; if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
+function Check-LogFile($expectEnd){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
+  if(-not $f){ Add 'auto log file exists in Logs folder' 'FAIL' $ld; return }
+  $txt=Get-Content $f.FullName -Raw; Add 'auto log file exists in Logs folder' 'PASS' "$($f.FullName) $($f.Length) bytes"
+  Add 'log has a New run line' $(if($txt -match 'New run: pid'){'PASS'}else{'FAIL'}) ''
+  Add 'log has Session started' $(if($txt -match 'Session started'){'PASS'}else{'FAIL'}) ''
+  Add 'log has Preview and Copy lines' $(if($txt -match 'Preview started' -and $txt -match 'Copy finished'){'PASS'}else{'INFO'}) ''
+  if($expectEnd){ Add 'log has session ended on close' $(if($txt -match 'session ended'){'PASS'}else{'FAIL'}) '' }
+  Copy-Item $f.FullName "$Out\app-log-copy.txt" -EA SilentlyContinue }
+function Finish-Early($why){ Add 'driver stopped early' 'FAIL' $why; try{ Keys '%s' 'Alt+S to show Application Log' 6000 }catch{}; Check-LogFile $false; if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
   if(Test-Path $mkv){ & ffmpeg -y -i $mkv -c copy "$Out\pickcopy-testing.mp4" 2>&1 | Out-Null }; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
 if(-not $win){ Finish-Early 'no app window in 60s' }
 Add 'app window' 'PASS' "title=[$($win.Current.Name)]"
@@ -185,6 +193,7 @@ for($k=0;$k -lt 3;$k++){
   $via='Alt+'+($k+1)
   if(-not $dlg){
     $tops=@(); foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id){ $tops+="[$($t.Current.Name)]" } }
+    if($k -eq 0){ Keys '%s' 'show log in Settings' 6000; Keys '%0' 'back to Home' 1500 }
     Add "Alt+$($k+1) opened a native dialog" 'INFO' ("no; top-level windows of the app process: " + ($tops -join ' '))
     $bs=$win.FindAll('Descendants',(New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'Browse')),(New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)))))
     if($bs.Count -gt $k){ [void](FocusEnter $bs[$k] 'browse'); $via='focus+Enter fallback' ; for($i=0;$i -lt 8 -and -not $dlg;$i++){ $dlg=Find-Dlg; if(-not $dlg){ Start-Sleep 1 } } }
@@ -254,6 +263,7 @@ if($bt){ [void](FocusEnter $bt 'tour'); $tn=ById $win 'tour-next' 8
 Keys '%a' 'Alt+A About' 3000; Keys '{ESC}' 'Esc' 1500; Add 'About shown on camera (Alt+A)' 'PASS' 'keyboard'
 Keys '%x' 'Alt+X Exit' 3000
 Add 'Exit closes the app (Alt+X)' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) ''
+Start-Sleep 2; Check-LogFile $true
 
 # --- Stop recording, remux to mp4
 Start-Sleep 2

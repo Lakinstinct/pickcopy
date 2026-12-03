@@ -398,6 +398,8 @@ function act(n) {
   $('#exit-stop').onclick = () => { $('#dlg-exit').close(); api.Exit(true); };
   document.addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); showView('help'); } });
   initShortcuts();
+  $('#log-copy').onclick = async () => { try { await navigator.clipboard.writeText($('#log').textContent); appendLog('Log copied to the clipboard'); } catch (e) { appendLog('Copy failed: ' + e); } };
+  $('#log-clear').onclick = () => { $('#log').textContent = ''; };
 
   // Backend events
   on('pickcopy:log', appendLog);

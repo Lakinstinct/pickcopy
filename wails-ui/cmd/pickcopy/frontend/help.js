@@ -89,7 +89,7 @@ export const HELP_TOPICS = [
     id: 'logs', tkey: 'help.t.logs',
     lead: 'Every session writes a log you can keep with the job.',
     body: `
-<p>The <strong>Application Log</strong> on the Home screen shows what happened this session: matches, copies, skips and errors.</p>
+<p>The <strong>Application Log</strong> in Settings shows what happened this session: matches, copies, skips and errors.</p>
 <p>PickCopy also writes a dated log file per day (kept for 14 days), by default in <code>Documents\\PickCopy\\Logs</code>. Failures carry a universal <code>PC-xxxx</code> code you can quote when reporting a problem.</p>
 <p>Logs never leave your computer by themselves. When you need help, use <strong>Export logs&hellip;</strong> at the top of this page: it packs the recent logs into one zip you can email us.</p>`
   },

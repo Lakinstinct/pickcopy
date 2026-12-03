@@ -122,7 +122,6 @@
         </div>
 
         <div class="bottom">
-          <div class="logbox"><h3><svg class="i"><use href="#i-list"/></svg><span data-i18n="log.title">Application Log</span></h3><div id="log"></div></div>
           <div class="acts">
             <button class="btn lockable" id="btn-missing" disabled><svg class="i"><use href="#i-save"/></svg><span data-i18n="btn.missing">Save missing list...</span></button>
             <button class="btn primary" id="btn-copy" disabled><svg class="i"><use href="#i-copy"/></svg><span data-i18n="btn.copy">Copy files</span></button>
@@ -144,6 +143,7 @@
         <p class="note" data-i18n="settings.crashnote">Off by default. When on, crash details (the error, app version, Windows version - never your photos) leave this PC and go to the developer's error tracker. Local logs stay on this PC either way.</p>
         <div class="end"><button class="btn primary" id="s-save" data-i18n="settings.save">Save</button></div>
         <p class="note" id="s-note"></p>
+        <div class="logcard"><div class="logbar"><h3><svg class="i"><use href="#i-list"/></svg><span data-i18n="log.title">Application Log</span></h3><span class="sp"></span><button class="btn" id="log-copy" type="button">Copy log</button><button class="btn" id="log-clear" type="button">Clear view</button></div><div class="logbox"><div id="log"></div></div><p class="note">Every line here is also saved automatically to the log file in your Logs folder (Documents\PickCopy\Logs by default). Clear view only empties this box, never the file.</p></div>
       </div>
     </section>
 

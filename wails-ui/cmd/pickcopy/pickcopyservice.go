@@ -209,6 +209,7 @@ func (s *PickCopyService) logDir() string {
 
 func (s *PickCopyService) openLog() {
 	s.lg = newLogger(s.logDir())
+	s.lg.Infof("==== New run: pid %d ====", os.Getpid())
 	s.lg.Infof("Session started, PickCopy %s", appVersion)
 	s.emit("pickcopy:log", time.Now().Format("15:04:05")+"  Session started, PickCopy "+appVersion)
 }
