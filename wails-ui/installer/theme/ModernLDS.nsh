@@ -7,8 +7,8 @@
 ; Generic by design: brandmark, title, buttons - no attribution text.
 ;
 ; Adopting app defines (all optional except LDS_APP_NAME / LDS_APP_EXE):
-;   LDS_APP_NAME      "PickCopy"
-;   LDS_APP_EXE       "PickCopy.exe"        (for launch-on-finish)
+;   LDS_APP_NAME      "YourApp"
+;   LDS_APP_EXE       "YourApp.exe"         (for launch-on-finish)
 ;   LDS_APP_TAGLINE   one-line description  (default: none)
 ;   LDS_BRAND         header strip text, drawn at runtime (default "LAKSHAN DEVSTUDIO")
 ;   LDS_DIR_PAGE      1 = offer Customize > install-folder page (default 1)
@@ -231,12 +231,34 @@ FunctionEnd
   ${If} $0 != 0
     ShowWindow $0 ${SW_HIDE}
   ${EndIf}
+  ; stock divider line (Static, id -1) above the button row
+  StrCpy $R8 0
+  ${Do}
+    System::Call 'user32::FindWindowEx(i $HWNDPARENT, i $R8, t "Static", i 0) i .R8'
+    ${If} $R8 == 0
+      ${Break}
+    ${EndIf}
+    System::Call 'user32::GetDlgCtrlID(i $R8) i .R7'
+    ${If} $R7 == 65535
+    ${OrIf} $R7 == -1
+    ${OrIf} $R7 == 4294967295
+      ShowWindow $R8 ${SW_HIDE}
+    ${EndIf}
+  ${Loop}
+!macroend
+
+; WS_CLIPSIBLINGS (0x04000000) so a repainting bitmap never paints over sibling labels
+!macro LDS_CLIPSIB hwnd
+  System::Call 'user32::GetWindowLong(i ${hwnd}, i -16) i .R7'
+  IntOp $R7 $R7 | 0x04000000
+  System::Call 'user32::SetWindowLong(i ${hwnd}, i -16, i $R7)'
 !macroend
 
 !macro LDS_HEADER
   ${NSD_CreateBitmap} 0u 0u ${LDS_PW}u ${LDS_HEAD_H}u ""
   Pop $0
   ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\header.bmp" $LDS.Img
+  !insertmacro LDS_CLIPSIB $0
   ; brand text is runtime, not baked: rebrand via LDS_BRAND, no asset regen
   !insertmacro LDS_LABEL_T 35 11 240 13 "${LDS_BRAND}" $LDS.FontBrand ${LDS_COL_MUTED}
 !macroend
@@ -253,7 +275,9 @@ FunctionEnd
   ${NSD_CreateLabel} ${x}u ${y}u ${w}u ${h}u "${text}"
   Pop $0
   SendMessage $0 ${WM_SETFONT} ${font} 1
-  SetCtlColors $0 ${color} transparent
+  SetCtlColors $0 ${color} 0x00171211  ; header PANEL #111217, opaque
+  !insertmacro LDS_CLIPSIB $0
+  System::Call 'user32::SetWindowPos(i $0, i 0, i 0, i 0, i 0, i 0, i 0x0003)'  ; HWND_TOP, no move/size
 !macroend
 
 !macro LDS_DOT x y color

@@ -35,6 +35,25 @@ jobs:
           Invoke-WebRequest -UseBasicParsing -Uri 'https://go.microsoft.com/fwlink/p/?LinkId=2124703' -OutFile installer/MicrosoftEdgeWebview2Setup.exe
           pwsh installer/build-installer.ps1 -Makensis $mk -ExePath bin\PickCopy.exe -ExtraDefine "ARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe"
           Get-ChildItem installer -Filter *setup-modern.exe | Format-Table Name,Length
+      - name: Installer metadata matches exe
+        run: |
+          $e=[System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path bin/PickCopy.exe).Path)
+          $i=[System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path installer/PickCopy-amd64-setup-modern.exe).Path)
+          New-Item -ItemType Directory -Force ../ev | Out-Null
+          $rows=@(
+            @{k='FileVersion';e=$e.FileVersion;i=$i.FileVersion},
+            @{k='CompanyName';e=$e.CompanyName;i=$i.CompanyName},
+            @{k='LegalCopyright';e=$e.LegalCopyright;i=$i.LegalCopyright})
+          $bad=0
+          foreach($r in $rows){ $ok=($r.e -eq $r.i); if(-not $ok){$bad++}; Write-Host ("META [{0}] {1}: exe=[{2}] installer=[{3}]" -f $(if($ok){'PASS'}else{'FAIL'}),$r.k,$r.e,$r.i) }
+          # no-UAC proof for user scope: the installer manifest must ask for asInvoker, not requireAdministrator
+          $bytes=[IO.File]::ReadAllBytes((Resolve-Path installer/PickCopy-amd64-setup-modern.exe).Path)
+          $txt=[Text.Encoding]::Latin1.GetString($bytes)
+          $level=[regex]::Match($txt,'requestedExecutionLevel level="([A-Za-z]+)"').Groups[1].Value
+          $okl=($level -eq 'asInvoker'); if(-not $okl){$bad++}
+          Write-Host ("META [{0}] ExecutionLevel (user scope, no UAC): manifest level=[{1}]" -f $(if($okl){'PASS'}else{'FAIL'}),$level)
+          $rows | ConvertTo-Json | Set-Content ../ev/meta.json
+          if($bad -gt 0){ exit 1 }
       - name: Drive the themed installer and uninstaller
         timeout-minutes: 12
         run: |

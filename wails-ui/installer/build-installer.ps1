@@ -10,13 +10,14 @@
 #   pwsh build-installer.ps1                                  # app.json + modern.nsi next to this script
 #   pwsh build-installer.ps1 -Config myapp.json -Nsi myapp.nsi
 #   pwsh build-installer.ps1 -ExePath ..\bin\PickCopy.exe     # cross-check version vs the exe
-#   pwsh build-installer.ps1 -FromExe -ExePath ..\bin\X.exe   # take name/version FROM the exe
+#   (when -ExePath is given, name/version/company/copyright/icon are read FROM the exe;
+#    add -NoFromExe to use app.json values and only warn on mismatch)
 param(
   [string]$Config   = "$PSScriptRoot\app.json",
   [string]$Nsi      = "$PSScriptRoot\modern.nsi",
   [string]$Makensis = "${env:ProgramFiles(x86)}\NSIS\makensis.exe",
   [string]$ExePath  = "",
-  [switch]$FromExe,
+  [switch]$NoFromExe,            # opt out: use app.json values instead of the exe's version info
   [string[]]$ExtraDefine = @()   # e.g. 'ARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe'
 )
 $ErrorActionPreference = 'Stop'
@@ -29,11 +30,24 @@ $cfg = Get-Content $Config -Raw | ConvertFrom-Json
 # --- optional: read identity from the built exe's version info ---------------
 if($ExePath -ne '' -and (Test-Path $ExePath)){
   $vi = [System.Diagnostics.FileVersionInfo]::GetVersionInfo((Resolve-Path $ExePath).Path)
-  if($FromExe){
+  if(-not $NoFromExe){
     if($vi.ProductName){ $cfg.AppName = $vi.ProductName }
     if($vi.FileVersion){ $cfg.Version4 = $vi.FileVersion }
     if($vi.ProductVersion){ $cfg.Version = $vi.ProductVersion }
-    Write-Host "FromExe: name=$($cfg.AppName) version=$($cfg.Version) version4=$($cfg.Version4)"
+    if($vi.CompanyName){ $cfg.Company = $vi.CompanyName }
+    if($vi.LegalCopyright){ $cfg.Copyright = $vi.LegalCopyright }
+    # icon: pull the exe's own icon so no separate .ico has to be kept in sync
+    # (ExtractAssociatedIcon returns 32x32 only, so a config .ico wins when present)
+    $cfgIcon = if($cfg.Icon){ $cfg.Icon } else { 'icon.ico' }
+    if(-not (Test-Path (Join-Path (Split-Path $Nsi -Parent) $cfgIcon))) { try {
+      Add-Type -AssemblyName System.Drawing
+      $ico = [System.Drawing.Icon]::ExtractAssociatedIcon((Resolve-Path $ExePath).Path)
+      $outIco = Join-Path (Split-Path $Nsi -Parent) 'icon-from-exe.ico'
+      $fs = [IO.File]::Create($outIco); $ico.Save($fs); $fs.Close()
+      $cfg.Icon = 'icon-from-exe.ico'
+      Write-Host "FromExe: icon extracted to $outIco"
+    } catch { Write-Warning "icon extract failed: $_" } }
+    Write-Host "FromExe: name=$($cfg.AppName) version=$($cfg.Version) version4=$($cfg.Version4) company=$($cfg.Company) copyright=$($cfg.Copyright)"
   } else {
     if($vi.FileVersion -and $vi.FileVersion -ne $cfg.Version4){
       Write-Warning "exe FileVersion ($($vi.FileVersion)) != config Version4 ($($cfg.Version4)) - config wins"

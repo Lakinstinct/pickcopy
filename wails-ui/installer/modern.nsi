@@ -55,6 +55,22 @@
   !define LDS_APP_CREDIT "Inspired by Sanjay Kumar Swami's Studio Helper Software"
 !endif
 
+
+; Safety: the uninstaller does RMDir /r on per-app folders built from these
+; names. An empty or path-like name would aim it at the wrong folder, so refuse
+; to compile.
+!if "${INFO_PRODUCTNAME}" == ""
+  !error "INFO_PRODUCTNAME must not be empty"
+!endif
+!searchparse /noerrors "${INFO_PRODUCTNAME}" "\" _lds_bad
+!ifdef _lds_bad
+  !error "INFO_PRODUCTNAME must not contain a backslash"
+!endif
+!searchparse /noerrors "${INFO_PRODUCTNAME}" ".." _lds_bad2
+!ifdef _lds_bad2
+  !error "INFO_PRODUCTNAME must not contain .."
+!endif
+
 Unicode true
 
 !include "wails_tools.nsh"
