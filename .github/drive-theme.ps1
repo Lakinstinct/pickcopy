@@ -278,6 +278,7 @@ ClipCheck $uh 'uninstall confirm'
 }
 
 $rows | ConvertTo-Json | Set-Content $Out
+if(Test-Path "$env:TEMP\lds-fit.log"){ Get-Content "$env:TEMP\lds-fit.log" | ForEach-Object { Write-Host "FITLOG $_" } } else { Write-Host 'FITLOG none (timer/fit never ran)' }
 $fails=@($rows | Where-Object result -eq 'FAIL')
 "theme rows: $($rows.Count), FAIL: $($fails.Count)"
 if($fails.Count -gt 0){ exit 1 }

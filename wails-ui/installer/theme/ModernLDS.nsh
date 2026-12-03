@@ -143,6 +143,13 @@ Var LDS.UnAllCb    ; uninstaller: handle of the remove-all checkbox
   ${If} $R4 != 0
     System::Call 'user32::SetWindowPos(i $R4, i 0, i 12, i 12, i $R2, i $R3, i 0x0004)'
   ${EndIf}
+  ; The wizard sizes every page to the rect of the child-rect placeholder
+  ; (control 1018 on the main window) when nsDialogs::Show re-lays-out. Grow
+  ; that placeholder too, or the page snaps back to the stock 546x365 template.
+  GetDlgItem $R4 $HWNDPARENT 1018
+  ${If} $R4 != 0
+    System::Call 'user32::SetWindowPos(i $R4, i 0, i 12, i 12, i $R2, i $R3, i 0x0004)'
+  ${EndIf}
   System::Alloc 16
   Pop $R5
   System::Call 'user32::GetWindowRect(i $HWNDPARENT, i $R5)'
@@ -168,6 +175,15 @@ Var LDS.UnAllCb    ; uninstaller: handle of the remove-all checkbox
   IntOp $R7 $R7 - $R9
   IntOp $R7 $R7 / 2
   System::Call 'user32::SetWindowPos(i $HWNDPARENT, i 0, i $R6, i $R7, i $R8, i $R9, i 0x0004)'
+  ; fit diagnostics (local temp file, read by the CI driver; never leaves the machine)
+  System::Alloc 16
+  Pop $R5
+  System::Call 'user32::GetWindowRect(i $HWNDPARENT, i $R5)'
+  System::Call '*$R5(i .R6, i .R7, i .R8, i .R9)'
+  System::Free $R5
+  FileOpen $R0 "$TEMP\lds-fit.log" a
+  FileWrite $R0 "fit target client=$R2x$R3 window now=$R6,$R7,$R8,$R9$\r$\n"
+  FileClose $R0
 !macroend
 
 ; Post-Show re-fit. nsDialogs::Show re-lays-out the wizard to the 1018
@@ -215,7 +231,7 @@ FunctionEnd
 !macro LDS_HEADER
   ${NSD_CreateBitmap} 0u 0u ${LDS_PW}u ${LDS_HEAD_H}u ""
   Pop $0
-  ${NSD_SetImage} $0 "$PLUGINSDIR\header.bmp" $LDS.Img
+  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\header.bmp" $LDS.Img
 !macroend
 
 !macro LDS_LABEL x y w h text font color
@@ -235,7 +251,7 @@ FunctionEnd
 !macro LDS_BBTN x y w h bmp var fn
   ${NSD_CreateBitmap} ${x}u ${y}u ${w}u ${h}u ""
   Pop ${var}
-  ${NSD_SetImage} ${var} "$PLUGINSDIR\${bmp}" $LDS.Img
+  ${NSD_SetStretchedImage} ${var} "$PLUGINSDIR\${bmp}" $LDS.Img
   ${NSD_OnClick} ${var} ${fn}
 !macroend
 
@@ -406,7 +422,7 @@ Function lds.finish
   !insertmacro LDS_HEADER
   ${NSD_CreateBitmap} 24u 54u 24u 24u ""
   Pop $0
-  ${NSD_SetImage} $0 "$PLUGINSDIR\check.bmp" $LDS.Img
+  ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\check.bmp" $LDS.Img
   !insertmacro LDS_LABEL 56 58 264 20 "${LDS_APP_NAME} is installed" $LDS.FontTitle ${LDS_COL_FG}
   !insertmacro LDS_LABEL 56 82 264 13 "Open it from the Start menu or the desktop shortcut." $LDS.FontBase ${LDS_COL_MUTED}
   !if ${LDS_LAUNCH} == 1
