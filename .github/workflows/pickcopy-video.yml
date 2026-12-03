@@ -26,7 +26,7 @@ jobs:
           $env:CGO_ENABLED='0'
           go build -trimpath -ldflags "-H windowsgui -s -w" -o bin/PickCopy.exe ./cmd/pickcopy
           if($LASTEXITCODE -ne 0){throw 'go build'}
-      - name: NSIS installer and silent install
+      - name: NSIS installer (installed on camera by the driver)
         run: |
           choco install nsis -y --no-progress
           $mk="${env:ProgramFiles(x86)}\NSIS\makensis.exe"
@@ -35,9 +35,7 @@ jobs:
           & $mk "-DARG_WAILS_AMD64_BINARY=..\bin\PickCopy.exe" project.nsi
           if($LASTEXITCODE -ne 0){throw 'makensis'}
           Pop-Location
-          $setup=(Get-Item installer/PickCopy-amd64-setup.exe).FullName
-          Start-Process $setup -ArgumentList '/S' -Wait
-          Start-Sleep 3
+          if(-not (Test-Path installer/PickCopy-amd64-setup.exe)){ throw 'installer not built' }
       - name: ffmpeg
         run: |
           if(-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)){ choco install ffmpeg -y --no-progress }
@@ -46,8 +44,9 @@ jobs:
         timeout-minutes: 20
         run: |
           New-Item -ItemType Directory -Force ../ev | Out-Null
+          $setupPath=(Get-Item installer/PickCopy-amd64-setup.exe).FullName
           $exe="$env:LOCALAPPDATA\Programs\PickCopy\PickCopy.exe"
-          pwsh -File ../.github/drive-video.ps1 -Exe $exe -Out "$PWD/../ev" -Base 'C:\pc-video'
+          pwsh -File ../.github/drive-video.ps1 -Exe $exe -Out "$PWD/../ev" -Base 'C:\pc-video' -Setup $setupPath
           Get-Content ../ev/video.json
       - name: Poster frames
         if: always()

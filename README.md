@@ -1,14 +1,58 @@
 # PickCopy
 
-A small, free, lightweight Windows 10/11 app for photo studios. It copies the original photos your client picked: pick the originals folder and the client's selected-photo folder (or a list of names), preview what matches, then copy to an output folder.
+A small, free, lightweight Windows 10/11 app for photo studios. It copies the original photos your client picked.
 
 Inspired by Sanjay Kumar Swami's Studio Helper Software.
 
-- Preview with matched / missing / conflict counts, progress, Stop and a local log
-- Ignore-case matching and RAW / JPG filters
+![PickCopy preview](docs/screenshots/preview.png)
+
+## What it does
+
+1. Choose the **Originals folder** (all your photos).
+2. Choose the **Client Selection** (the folder of picked photos, a pasted list of names, or a list file).
+3. Choose the **Copy To folder**.
+4. Click **Preview**: you see how many names matched, how many were not found, and how many files will be renamed. Nothing is copied yet.
+5. Click **Copy files**. Progress, time left and a **Stop** button are shown.
+
+Names are matched by file name, extension ignored. Sub-folders are searched.
+
+## Features
+
+- Preview with Matched / Not found / Renamed counts, and a **View lists** dialog
+- Save the not-found list to a file
+- Ignore case, RAW only / JPG only filters, keep sub-folders, dated copy folder
+- Optional size and checksum verification after copy
+- Guided tour and Help section with topic pages
 - English and Tamil
-- Local-only logging; crash reporting, update check and licence gate are off by default
+- Local log files, export logs from Help
+- No installer password. Crash reporting, update check and licence gate are off by default and send nothing until enabled
 
-Built with Go and Wails v3 (`wails-ui/`). Windows builds and tests run in GitHub Actions.
+## Install
 
-License: GPL-3.0 (see LICENSE).
+Download the setup file from the Windows build artifact (Actions, "PickCopy v4 Windows check"), run it and follow the wizard: Next, Install, Finish. The app starts with an optional Welcome page (log folder and default folders). You can skip it and change everything later in Settings.
+
+![Welcome page](docs/screenshots/welcome.png)
+
+Tamil interface (Settings, Language):
+
+![Tamil settings](docs/screenshots/tamil-settings.png)
+
+## Build from source
+
+Go and Wails v3 (`wails-ui/`). The Windows installer script is NSIS (`wails-ui/installer/project.nsi`).
+
+```
+cd wails-ui
+go test ./core/... ./cmd/pickcopy
+go build -trimpath -ldflags "-H windowsgui -s -w" -o bin/PickCopy.exe ./cmd/pickcopy
+```
+
+Windows builds, tests and the screen recording run in GitHub Actions (manual dispatch).
+
+## Status
+
+Version 1.01, test build. Checked on a Windows runner: installer, first launch, folder pickers, preview, copy, Tamil, tour, uninstall. Not yet checked on a real studio PC.
+
+## License
+
+GPL-3.0, see [LICENSE](LICENSE).

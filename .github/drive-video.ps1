@@ -2,7 +2,7 @@
 # with slow human-like cursor moves and clicks, every app area, and real seeded
 # images visibly landing in the Copy To folder. ffmpeg gdigrab records the
 # desktop (cursor drawn in). Writes video.json checks - PASS/FAIL, never blurred.
-param([string]$Exe,[string]$Out,[string]$Base)
+param([string]$Exe,[string]$Out,[string]$Base,[string]$Setup='')
 $ErrorActionPreference='Continue'
 Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes,System.Windows.Forms,System.Drawing
 Add-Type -TypeDefinition @'
@@ -57,6 +57,27 @@ $ffArgs="-y -f gdigrab -framerate 15 -draw_mouse 1 -i desktop -c:v libx264 -pres
 $ff=Start-Process ffmpeg -ArgumentList $ffArgs -PassThru -WindowStyle Hidden
 Start-Sleep 3
 Add 'ffmpeg recording started' $(if(-not $ff.HasExited){'PASS'}else{'FAIL'}) "pid=$($ff.Id)"
+
+# --- Installer on camera: run the real setup wizard (not silent) and click through it
+if($Setup){
+  $sp=Start-Process $Setup -PassThru
+  $iw=$null; for($i=0;$i -lt 40 -and -not $iw;$i++){ Start-Sleep 1; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $sp.Id -and $t.Current.BoundingRectangle.Width -gt 100){ $iw=$t; break } } }
+  if(-not $iw){ Add 'installer wizard window' 'FAIL' 'no wizard window in 40s' }
+  else {
+    Add 'installer wizard window' 'PASS' "title=[$($iw.Current.Name)]"
+    try{ $tp=$iw.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $tp.Move(150,60) }catch{}
+    Start-Sleep 4
+    foreach($step in @('Next >','Install','Finish')){
+      $b=$null; for($i=0;$i -lt 120 -and -not $b;$i++){ $c=ByName $iw $step 1; if($c -and $c.Current.IsEnabled){ $b=$c } }
+      if($b){ Start-Sleep 3; [void](SlowClick $b); Add "installer: clicked [$step] on camera" 'PASS' '' }
+      else { Add "installer: [$step] button" 'FAIL' 'not found/enabled in time' }
+      if($step -eq 'Next >'){ Start-Sleep 3; $b2=ByName $iw 'Next >' 5; if($b2 -and $b2.Current.IsEnabled){ [void](SlowClick $b2); Add 'installer: clicked [Next >] (folder page) on camera' 'PASS' '' } }
+    }
+    Start-Sleep 3
+  }
+  if(-not (Test-Path $Exe)){ Add 'PickCopy installed by the wizard' 'FAIL' $Exe; $R|ConvertTo-Json|Set-Content "$Out\video.json"; Stop-Process -Id $ff.Id -Force; exit 1 }
+  Add 'PickCopy installed by the wizard' 'PASS' $Exe
+}
 
 # --- Fresh profile: film the first-run welcome, then drive every area
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
