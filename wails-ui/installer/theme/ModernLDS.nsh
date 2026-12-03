@@ -240,6 +240,8 @@ FunctionEnd
     ${EndIf}
     System::Call 'user32::GetDlgCtrlID(i $R8) i .R7'
     ${If} $R7 == 65535
+    ${OrIf} $R7 == -1
+    ${OrIf} $R7 == 4294967295
       ShowWindow $R8 ${SW_HIDE}
     ${EndIf}
   ${Loop}
