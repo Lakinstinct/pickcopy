@@ -10,12 +10,18 @@ using System;using System.Runtime.InteropServices;
 public class Win{ public class Mouse{ [DllImport("user32.dll")] public static extern bool SetCursorPos(int x,int y); [DllImport("user32.dll")] public static extern void mouse_event(uint f,uint x,uint y,uint d,int e); } }
 '@ -ReferencedAssemblies System.Drawing
 if(-not ([System.Management.Automation.PSTypeName]'Win+Mouse').Type){ Write-Host 'FATAL: Add-Type failed'; exit 1 }
+Add-Type -TypeDefinition @'
+using System;using System.Runtime.InteropServices;
+public class Nat { [DllImport("user32.dll")] public static extern IntPtr GetDlgItem(IntPtr h,int id); [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h,uint m,IntPtr w,IntPtr l); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); }
+'@
+if(-not ([System.Management.Automation.PSTypeName]'Nat').Type){ Write-Host 'FATAL: Add-Type Nat failed'; exit 1 }
 $R=@(); function Add($n,$s,$d){ $script:R+=[pscustomobject]@{check=$n;result=$s;detail=$d}; Write-Host "ROW [$s] $n - $d" }
 $AE=[System.Windows.Automation.AutomationElement]; $root=$AE::RootElement
 function Glide($x,$y){ $p=[System.Windows.Forms.Cursor]::Position; for($i=1;$i -le 14;$i++){ [Win.Mouse]::SetCursorPos([int]($p.X+($x-$p.X)*$i/14),[int]($p.Y+($y-$p.Y)*$i/14)); Start-Sleep -Milliseconds 30 } }
 function SlowClick($e){ try{ $r=$e.Current.BoundingRectangle; if($r.Width -le 0){ return $false }
   Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 700
-  [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0)
+  $inv=$false; try{ $ip=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{}
+  if(-not $inv){ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
   Start-Sleep -Milliseconds 2500; return $true }catch{ return $false } }
 function SlowType($t){ foreach($c in $t.ToCharArray()){ $k=[string]$c; if('{}[]()+^%~'.Contains($c)){ $k='{'+$c+'}' }; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 130 } }
 function ById($scope,$id,$secs=15){ $c=New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty,$id); for($i=0;$i -lt $secs;$i++){ $e=$scope.FindFirst('Descendants',$c); if($e){return $e}; Start-Sleep 1 }; return $null }
@@ -74,9 +80,11 @@ if($Setup){
       if(-not $b){ Start-Sleep 1; continue }
       Start-Sleep 3
       $r=$b.Current.BoundingRectangle; Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 800
-      $inv=$false; try{ $ip=$b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{}
+      $inv=$false; $hw=[IntPtr]$iw.Current.NativeWindowHandle; $bh=[Nat]::GetDlgItem($hw,1)
+      if($bh -ne [IntPtr]::Zero){ [void][Nat]::SendMessage($bh,0xF5,[IntPtr]::Zero,[IntPtr]::Zero); $inv=$true }
+      if(-not $inv){ try{ $ip=$b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{} }
       if(-not $inv){ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
-      $clicked+=$nm; Add "installer: clicked [$nm] on camera" 'PASS' $(if($inv){'invoke'}else{'mouse'})
+      $clicked+=$nm; Add "installer: clicked [$nm] on camera" 'PASS' $(if($inv){'invoke-or-BM_CLICK'}else{'mouse'})
       Start-Sleep 4
       if($nm -eq 'Finish'){ $done=$true }
     }
