@@ -86,6 +86,40 @@ export const HELP_TOPICS = [
 <div class="hnote"><strong>Good to know:</strong> a new log folder applies from the next start; everything else applies when you save.</div>`
   },
   {
+    id: 'shortcuts', tkey: 'help.t.keys',
+    lead: 'Everything in PickCopy can be done from the keyboard.',
+    body: `
+<p><strong>Moving around.</strong> <kbd>Tab</kbd> moves to the next control and <kbd>Shift+Tab</kbd> to the previous one. <kbd>Enter</kbd> or <kbd>Space</kbd> presses the focused button; <kbd>Space</kbd> ticks a checkbox; the arrow keys change a radio choice or a drop-down.</p>
+<p><strong>Dialogs.</strong> <kbd>Esc</kbd> closes the open dialog. On the first-run Welcome dialog, <kbd>Esc</kbd> is the same as <strong>Skip for now</strong>. <kbd>F1</kbd> opens this Help.</p>
+<p><strong>Shortcuts</strong> (hold <kbd>Alt</kbd>). A shortcut does nothing while its button is disabled or while a dialog is open. Hover any button to see its shortcut.</p>
+<table class="kbt">
+<tr><td><kbd>Alt+1</kbd></td><td>Choose Originals folder</td></tr>
+<tr><td><kbd>Alt+2</kbd></td><td>Choose Client selection folder</td></tr>
+<tr><td><kbd>Alt+3</kbd></td><td>Choose Copy To folder</td></tr>
+<tr><td><kbd>Alt+V</kbd></td><td>Paste names</td></tr>
+<tr><td><kbd>Alt+L</kbd></td><td>Load list</td></tr>
+<tr><td><kbd>Alt+R</kbd></td><td>Reset</td></tr>
+<tr><td><kbd>Alt+P</kbd></td><td>Preview</td></tr>
+<tr><td><kbd>Alt+C</kbd></td><td>Copy files</td></tr>
+<tr><td><kbd>Alt+M</kbd></td><td>Save missing list</td></tr>
+<tr><td><kbd>Alt+W</kbd></td><td>View lists</td></tr>
+<tr><td><kbd>Alt+T</kbd></td><td>Stop</td></tr>
+<tr><td><kbd>Alt+4</kbd> / <kbd>Alt+5</kbd> / <kbd>Alt+6</kbd></td><td>File types: All / RAW only / JPG only</td></tr>
+<tr><td><kbd>Alt+I</kbd></td><td>Ignore case</td></tr>
+<tr><td><kbd>Alt+K</kbd></td><td>Keep sub-folders</td></tr>
+<tr><td><kbd>Alt+Z</kbd></td><td>Verify size after copy</td></tr>
+<tr><td><kbd>Alt+G</kbd></td><td>Verify checksum</td></tr>
+<tr><td><kbd>Alt+D</kbd></td><td>Put copies in a dated sub-folder</td></tr>
+<tr><td><kbd>Alt+0</kbd></td><td>Home</td></tr>
+<tr><td><kbd>Alt+S</kbd></td><td>Settings</td></tr>
+<tr><td><kbd>Alt+Enter</kbd></td><td>Save settings (on the Settings page)</td></tr>
+<tr><td><kbd>Alt+H</kbd> or <kbd>F1</kbd></td><td>Help</td></tr>
+<tr><td><kbd>Alt+A</kbd></td><td>About</td></tr>
+<tr><td><kbd>Alt+X</kbd></td><td>Exit</td></tr>
+</table>
+<div class="hnote"><strong>Good to know:</strong> the list is also shown at the top of this Help page and as a tooltip on each control.</div>`
+  },
+  {
     id: 'logs', tkey: 'help.t.logs',
     lead: 'Every session writes a log you can keep with the job.',
     body: `
