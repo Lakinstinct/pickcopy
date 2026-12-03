@@ -83,13 +83,13 @@ $stock=Get-Content (Join-Path $PSScriptRoot 'stock-images.json') -Raw | ConvertF
 $dlOk=0; $dlBad=@()
 foreach($im in $stock){
   $file="$orig\$($im.folder)\$($im.name).$($im.ext)"; $got=$false
-  for($try=1;$try -le 4 -and -not $got;$try++){
+  for($try=1;$try -le 8 -and -not $got;$try++){
     try{ Invoke-WebRequest -UseBasicParsing -Uri $im.url -OutFile $file -Headers @{ 'User-Agent'='PickCopyTest/1.0 (test fixtures; github.com/Lakinstinct/pickcopy)' } -TimeoutSec 60
       $h=(Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Start-Sleep 2 } }catch{ Start-Sleep (3*$try) }
+      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Start-Sleep 2 } }catch{ Write-Host "download retry $try for $($im.name): $($_.Exception.Message)"; Start-Sleep (5*$try) }
   }
   if($got){ $dlOk++ } else { $dlBad+=$im.name; Remove-Item $file -EA SilentlyContinue }
-  Start-Sleep -Milliseconds 600
+  Start-Sleep -Milliseconds 1500
 }
 Add 'stock photos downloaded (real JPEGs, sha256 matches manifest)' $(if($dlOk -eq 25){'PASS'}else{'FAIL'}) "$dlOk/25 ok; failed: $($dlBad -join ',')"
 if($dlOk -lt 25){ Add 'driver stopped early' 'FAIL' 'stock images missing - not substituting fake ones'; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
@@ -239,7 +239,7 @@ for($k=0;$k -lt 3;$k++){
   }
   if(-not $dlg){ Add "$($labels[$k]) folder dialog (Alt+$($k+1))" 'FAIL' 'no dialog'; continue }
   try{ $dlg.SetFocus() }catch{}; Start-Sleep 1
-  SlowType $paths[$k]; Start-Sleep -Milliseconds 600
+  SlowType $paths[$k]; Start-Sleep -Milliseconds 1500
   [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3
   # if the dialog is still up (it navigated into the folder), Enter once more to choose it
   $still=$false; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $still=$true } }
