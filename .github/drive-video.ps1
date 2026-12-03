@@ -162,6 +162,29 @@ if($Setup -and -not $Themed){
 
 $vi=(Get-Item $Exe).VersionInfo
 Add 'installed exe FileVersion 1.1.0.0' $(if($vi.FileVersion -eq '1.1.0.0'){'PASS'}else{'FAIL'}) "FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion) Company=$($vi.CompanyName) Copyright=$($vi.LegalCopyright)"
+
+# --- Icon places: shortcuts, ico file, Add/Remove entry, exe icon. Filmed and checked.
+try{
+  Add-Type -AssemblyName System.Drawing
+  $dir=Split-Path $Exe
+  $ico="$dir\PickCopy.ico"
+  Add 'icon: PickCopy.ico installed next to the exe' $(if(Test-Path $ico){'PASS'}else{'FAIL'}) $ico
+  $ws=New-Object -ComObject WScript.Shell
+  foreach($lnk in @("$([Environment]::GetFolderPath('Desktop'))\PickCopy.lnk","$([Environment]::GetFolderPath('Programs'))\PickCopy\PickCopy.lnk","$([Environment]::GetFolderPath('Programs'))\PickCopy\Uninstall PickCopy.lnk")){
+    if(Test-Path $lnk){ $sc=$ws.CreateShortcut($lnk); Add "icon: shortcut $(Split-Path $lnk -Leaf) has an icon" $(if($sc.IconLocation -match 'PickCopy.ico'){'PASS'}else{'FAIL'}) "IconLocation=$($sc.IconLocation) Target=$($sc.TargetPath)" } else { Add "icon: shortcut $(Split-Path $lnk -Leaf) exists" 'FAIL' $lnk }
+  }
+  $k=Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Where-Object { (Get-ItemProperty $_.PSPath).DisplayName -eq 'PickCopy' } | Select-Object -First 1
+  $di= if($k){ (Get-ItemProperty $k.PSPath).DisplayIcon } else { '' }
+  Add 'icon: Add/Remove Programs entry has DisplayIcon' $(if($di -match 'PickCopy.ico'){'PASS'}else{'FAIL'}) "DisplayIcon=$di"
+  $ic=[System.Drawing.Icon]::ExtractAssociatedIcon($Exe); $bmp=$ic.ToBitmap(); $bmp.Save("$Out\icon-exe-extracted.png"); 
+  $nonBlank=$false; for($x=0;$x -lt $bmp.Width;$x+=4){ for($y=0;$y -lt $bmp.Height;$y+=4){ if($bmp.GetPixel($x,$y).A -gt 200){ $nonBlank=$true } } }
+  Add 'icon: PickCopy.exe has an embedded icon (extracted to icon-exe-extracted.png)' $(if($nonBlank){'PASS'}else{'FAIL'}) "$($bmp.Width)x$($bmp.Height)"
+  # film the desktop with the shortcut, then the Add/Remove Programs list
+  (New-Object -ComObject Shell.Application).MinimizeAll(); Start-Sleep 5
+  Start-Process 'appwiz.cpl'; Start-Sleep 9
+  Get-Process control,rundll32 -EA SilentlyContinue | Where-Object { $_.MainWindowTitle -match 'Programs' } | ForEach-Object { try{ $_.CloseMainWindow() | Out-Null }catch{} }
+  Start-Sleep 2; (New-Object -ComObject Shell.Application).UndoMinimizeAll(); Start-Sleep 2
+}catch{ Add 'icon places check' 'FAIL' $_.Exception.Message }
 # --- Fresh profile: film the first-run welcome, then drive EVERYTHING BY KEYBOARD (mouse/Invoke do not reach apps on this runner desktop)
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
 $p=Start-Process $Exe -PassThru
