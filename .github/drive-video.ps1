@@ -98,7 +98,7 @@ if($dlOk -lt 35){ Add 'driver stopped early' 'FAIL' 'images missing - not substi
 $idx=0; $allNames=@()
 foreach($im in $stock){ $allNames+=$im.name; $nm= if($idx % 9 -eq 4){ $im.name.ToLower() } else { $im.name }; Copy-Item "$orig\$($im.folder)\$($im.name).$($im.ext)" "$client\$nm.jpg"; $idx++ }
 # Delete 5 RANDOM originals (seeded so the log shows which)
-$seed=[int](Get-Date).Ticks % 100000
+$seed=[int]((Get-Date).Ticks % 100000)
 $gone=@($stock | Get-Random -Count 5 -SetSeed $seed)
 foreach($g in $gone){ Remove-Item "$orig\$($g.folder)\$($g.name).$($g.ext)" -Force }
 $goneNames=@($gone | ForEach-Object { $_.name } | Sort-Object)
