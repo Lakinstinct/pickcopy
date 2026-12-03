@@ -231,6 +231,18 @@ FunctionEnd
   ${If} $0 != 0
     ShowWindow $0 ${SW_HIDE}
   ${EndIf}
+  ; stock divider line (Static, id -1) above the button row
+  StrCpy $R8 0
+  ${Do}
+    FindWindowEx $R8 $HWNDPARENT $R8 "Static" ""
+    ${If} $R8 == 0
+      ${Break}
+    ${EndIf}
+    System::Call 'user32::GetDlgCtrlID(i $R8) i .R7'
+    ${If} $R7 == 65535
+      ShowWindow $R8 ${SW_HIDE}
+    ${EndIf}
+  ${Loop}
 !macroend
 
 !macro LDS_HEADER
@@ -253,7 +265,7 @@ FunctionEnd
   ${NSD_CreateLabel} ${x}u ${y}u ${w}u ${h}u "${text}"
   Pop $0
   SendMessage $0 ${WM_SETFONT} ${font} 1
-  SetCtlColors $0 ${color} transparent
+  SetCtlColors $0 ${color} 0x00171211  ; header PANEL #111217, opaque so the bitmap cannot repaint over it
 !macroend
 
 !macro LDS_DOT x y color
