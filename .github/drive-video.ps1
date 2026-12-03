@@ -144,7 +144,7 @@ if($Setup -and -not $Themed){
       foreach($step in @('Finish','Install','Next >')){ $c=ByName $iw $step 1; if($c -and $c.Current.IsEnabled -and $c.Current.BoundingRectangle.Width -gt 0){ $b=$c; $nm=$step; break } }
       if(-not $b){ Start-Sleep 1; continue }
       Start-Sleep 3
-      $r=$b.Current.BoundingRectangle; Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 800
+      $brc=$b.Current.BoundingRectangle; Glide ([int]($brc.X+$brc.Width/2)) ([int]($brc.Y+$brc.Height/2)); Start-Sleep -Milliseconds 800
       $inv=$false; $hw=[IntPtr]$iw.Current.NativeWindowHandle; $bh=[Nat]::GetDlgItem($hw,1)
       if($bh -ne [IntPtr]::Zero){ [void][TH]::Send($bh,0xF5,[IntPtr]::Zero,[IntPtr]::Zero); $inv=$true }
       if(-not $inv){ try{ $ip=$b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{} }
