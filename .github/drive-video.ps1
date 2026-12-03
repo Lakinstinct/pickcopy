@@ -274,6 +274,13 @@ for($k=0;$k -lt 3;$k++){
   Start-Sleep 2
 }
 
+# --- Demo 9/10: client list ("35 names") and Options each get their own pause on camera
+PlaceApp 0 0 1010 700
+Write-Host 'DEMO-SCENE 9 client list shown'; Start-Sleep 6
+Add 'demo 9: client list pause (35 names shown on Home)' 'INFO' '6 s hold'
+Write-Host 'DEMO-SCENE 10 options shown'; Start-Sleep 9
+Add 'demo 10: Options pause (Ignore case, Keep sub-folders, dated sub-folder, file types)' 'INFO' '9 s hold on Home'
+
 # --- Real Preview with 35 Pexels photos: the log and tiles must show 30 matched, 5 not found
 $pv=ById $win 'btn-preview' 5
 Add 'Preview enabled after the three picks' $(if($pv -and $pv.Current.IsEnabled){'PASS'}else{'FAIL'}) 'keyboard'
