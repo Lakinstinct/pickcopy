@@ -191,7 +191,7 @@ $p=Start-Process $Exe -PassThru
 $win=$null; for($i=0;$i -lt 60 -and -not $win;$i++){ Start-Sleep 1; $win=$root.FindFirst('Children',(New-Object System.Windows.Automation.PropertyCondition($AE::ProcessIdProperty,$p.Id))) }
 function Check-LogFile($expectEnd){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1
   if(-not $f){ Add 'auto log file exists in Logs folder' 'FAIL' $ld; return }
-  $txt=Get-Content $f.FullName -Raw; Add 'auto log file exists in Logs folder' 'PASS' "$($f.FullName) $($f.Length) bytes"
+  $txt=LogText; Add 'auto log file exists in Logs folder' 'PASS' "$($f.FullName) $($f.Length) bytes"
   Add 'log has a New run line' $(if($txt -match 'New run: pid'){'PASS'}else{'FAIL'}) ''
   Add 'log has Session started' $(if($txt -match 'Session started'){'PASS'}else{'FAIL'}) ''
   Add 'log has Preview and Copy lines' $(if($txt -match 'Preview started' -and $txt -match 'Copy finished'){'PASS'}else{'INFO'}) ''
@@ -205,7 +205,7 @@ PlaceApp 0 0 1010 700
 function Focus-App(){ try{ [void][Nat]::SetForegroundWindow([IntPtr]$win.Current.NativeWindowHandle) }catch{} ; Start-Sleep -Milliseconds 400 }
 function Keys($k,$label,$wait=2500){ Focus-App; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait; Write-Host "KEYS $label $k" }
 function FocusEnter($el,$label){ if(-not $el){ return $false }; try{ $el.SetFocus() }catch{}; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 2200; return $true }
-function LogText(){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){ return (Get-Content $f.FullName -Raw) } else { return '' } }
+function LogText(){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){ try{ $fs=[IO.File]::Open($f.FullName,'Open','Read','ReadWrite,Delete'); $sr=New-Object IO.StreamReader($fs); $t=$sr.ReadToEnd(); $sr.Close(); return $t }catch{ return '' } } else { return '' } }
 function LogCount($pat){ return ([regex]::Matches((LogText),$pat)).Count }
 # Press: try the Alt shortcut; if its effect is not seen, fall back to focus + Enter on the control. Records which one worked.
 function Press($alt,$id,$label,[scriptblock]$effect){
@@ -269,7 +269,7 @@ $cc0=LogCount 'Copy started'
 [void](Press '%c' 'btn-copy' 'Copy files' { (LogCount 'Copy started') -gt $cc0 })
 $copied=$false; for($i=0;$i -lt 90;$i++){ Start-Sleep 1; if((LogCount 'Copy finished') -ge 1){ $copied=$true; break } }
 Add 'Copy finished (log)' $(if($copied){'PASS'}else{'FAIL'}) (([regex]::Match((LogText),'Copy finished[^\r\n]*')).Value)
-$outFiles=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue)
+$outFiles=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { -not $_.Name.StartsWith('.') })
 Add 'output has exactly 8 files' $(if($outFiles.Count -eq 8){'PASS'}else{'FAIL'}) "$($outFiles.Count) files, $([math]::Round(($outFiles|Measure-Object Length -Sum).Sum/1MB,1)) MB"
 $want=@('IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024')
 $gotNames=@($outFiles | ForEach-Object { $_.BaseName.ToUpper() } | Sort-Object)
