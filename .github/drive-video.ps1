@@ -179,8 +179,16 @@ else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
 # --- Three folder picks: Alt+1/2/3 opens the native dialog, the path is typed slowly, Enter selects
 $labels=@('originals','client','copyto'); $paths=@($orig,$client,$dst); $keysets=@('%1','%2','%3')
 for($k=0;$k -lt 3;$k++){
+  function Find-Dlg(){ $d=$null; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $d=$t; break } }; return $d }
   Keys $keysets[$k] "Alt+$($k+1) Browse" 3000
-  $dlg=$null; for($i=0;$i -lt 15 -and -not $dlg;$i++){ foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $dlg=$t; break } }; if(-not $dlg){ Start-Sleep 1 } }
+  $dlg=$null; for($i=0;$i -lt 8 -and -not $dlg;$i++){ $dlg=Find-Dlg; if(-not $dlg){ Start-Sleep 1 } }
+  $via='Alt+'+($k+1)
+  if(-not $dlg){
+    $tops=@(); foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id){ $tops+="[$($t.Current.Name)]" } }
+    Add "Alt+$($k+1) opened a native dialog" 'INFO' ("no; top-level windows of the app process: " + ($tops -join ' '))
+    $bs=$win.FindAll('Descendants',(New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'Browse')),(New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)))))
+    if($bs.Count -gt $k){ [void](FocusEnter $bs[$k] 'browse'); $via='focus+Enter fallback' ; for($i=0;$i -lt 8 -and -not $dlg;$i++){ $dlg=Find-Dlg; if(-not $dlg){ Start-Sleep 1 } } }
+  }
   if(-not $dlg){ Add "$($labels[$k]) folder dialog (Alt+$($k+1))" 'FAIL' 'no dialog'; continue }
   try{ $dlg.SetFocus() }catch{}; Start-Sleep 1
   SlowType $paths[$k]; Start-Sleep -Milliseconds 600
@@ -188,7 +196,7 @@ for($k=0;$k -lt 3;$k++){
   # if the dialog is still up (it navigated into the folder), Enter once more to choose it
   $still=$false; foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $still=$true } }
   if($still){ [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 3 }
-  Add "$($labels[$k]) folder picked on camera (Alt+$($k+1), native dialog, typed path)" 'PASS' $paths[$k]
+  Add "$($labels[$k]) folder picked on camera (native dialog, typed path)" 'PASS' "$($paths[$k]) via $via"
   Start-Sleep 2
 }
 

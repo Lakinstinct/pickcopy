@@ -133,13 +133,14 @@ function initShortcuts() {
   const card = document.getElementById('kb-card');
   if (card) card.innerHTML = '<h3>Keyboard shortcuts</h3><ul class="kb">' + SHORTCUTS.map(([k, , n]) => '<li><kbd>Alt+' + k + '</kbd> ' + n + '</li>').join('') + '<li><kbd>Alt+Enter</kbd> Save settings</li><li><kbd>Esc</kbd> Close a dialog</li></ul>';
   document.addEventListener('keydown', e => {
+    if (e.altKey && e.key !== 'Alt') { try { appendLog('key: alt+' + e.code + ' (' + e.key + ')' + (document.querySelector('dialog[open]') ? ' [dialog open, ignored]' : '')); } catch (_) {} }
     if (!e.altKey || e.ctrlKey || e.metaKey) return;
     if (document.querySelector('dialog[open]')) return;
     if (e.key === 'Enter') { const sv = document.getElementById('s-save'); if (sv && sv.offsetParent) { e.preventDefault(); sv.click(); } return; }
     const code = e.code.replace(/^(Key|Digit)/, '').toUpperCase();
     const hit = SHORTCUTS.find(([k]) => k === code); if (!hit) return;
     e.preventDefault();
-    const el = document.querySelector(hit[1]); if (el && !el.disabled) el.click();
+    const el = document.querySelector(hit[1]); try { appendLog('shortcut Alt+' + hit[0] + ' -> ' + hit[1] + (el ? (el.disabled ? ' (disabled)' : ' click') : ' (not found)')); } catch (_) {} if (el && !el.disabled) el.click();
   });
 }
 
