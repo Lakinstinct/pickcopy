@@ -295,6 +295,29 @@ ClipCheck $uh 'uninstall confirm'
 }
 
 if(Test-Path "$env:TEMP\lds-fit.log"){ Get-Content "$env:TEMP\lds-fit.log" | ForEach-Object { Write-Host "FITLOG $_" } } else { Write-Host 'FITLOG none (timer/fit never ran)' }
+
+# --- silent-mode checks: install path with spaces, upgrade over an existing install, silent uninstall keeps user files
+try {
+  $sp = Join-Path $env:RUNNER_TEMP 'Pick Copy Test Dir\App'
+  if(-not $env:RUNNER_TEMP){ $sp = Join-Path $env:TEMP 'Pick Copy Test Dir\App' }
+  if(Test-Path $sp){ Remove-Item $sp -Recurse -Force }
+  # /D must be the last argument and unquoted, even with spaces
+  $p1=Start-Process $Setup -ArgumentList "/S /D=$sp" -PassThru -Wait
+  Row 'silent install to path with spaces' ((Test-Path "$sp\PickCopy.exe")?'PASS':'FAIL') "exit=$($p1.ExitCode) dir=$sp"
+  # upgrade: user file + stale exe content, install again over the top
+  Set-Content (Join-Path $sp 'user-note.txt') 'keep me'
+  $hashBefore=(Get-FileHash "$sp\PickCopy.exe").Hash
+  Add-Content "$sp\PickCopy.exe" 'x' -ErrorAction SilentlyContinue
+  $p2=Start-Process $Setup -ArgumentList "/S /D=$sp" -PassThru -Wait
+  $hashAfter=(Get-FileHash "$sp\PickCopy.exe").Hash
+  Row 'upgrade over existing install restores exe' (($p2.ExitCode -eq 0 -and $hashAfter -eq $hashBefore)?'PASS':'FAIL') "exit=$($p2.ExitCode) hashRestored=$($hashAfter -eq $hashBefore)"
+  Row 'upgrade keeps unrelated user file' ((Test-Path "$sp\user-note.txt")?'PASS':'FAIL') "$sp\user-note.txt"
+  # silent uninstall in place (_?= keeps the uninstaller from copying itself, so -Wait is real)
+  $p3=Start-Process "$sp\uninstall.exe" -ArgumentList "/S _?=$sp" -PassThru -Wait
+  Row 'silent uninstall removes exe' ((-not (Test-Path "$sp\PickCopy.exe"))?'PASS':'FAIL') "exit=$($p3.ExitCode)"
+  Row 'silent uninstall keeps unrelated user file and folder' ((Test-Path "$sp\user-note.txt")?'PASS':'FAIL') "folder kept=$(Test-Path $sp)"
+} catch { Row 'silent-mode checks' 'FAIL' "driver exception: $($_.Exception.Message)" }
+
 $rows | ConvertTo-Json | Set-Content $Out
 $fails=@($rows | Where-Object result -eq 'FAIL')
 "theme rows: $($rows.Count), FAIL: $($fails.Count)"

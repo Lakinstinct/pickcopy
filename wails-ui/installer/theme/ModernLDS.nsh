@@ -13,7 +13,7 @@
 ;   LDS_BRAND         header strip text, drawn at runtime (default "LAKSHAN DEVSTUDIO")
 ;   LDS_DIR_PAGE      1 = offer Customize > install-folder page (default 1)
 ;   LDS_LAUNCH        1 = offer launch-on-finish checkbox   (default 1)
-;   LDS_COL_BG / LDS_COL_FG / LDS_COL_MUTED / LDS_COL_BLUE
+;   LDS_COL_BG / LDS_COL_FG / LDS_COL_MUTED / LDS_COL_BLUE (as 0x00RRGGBB, the SetCtlColors order)
 ;     theme colours as Win32 COLORREF (0x00BBGGRR)
 ;
 ; Required assets (see theme/gen_assets.py): header.bmp (brandmark only),
@@ -39,17 +39,39 @@
   !define LDS_LAUNCH 1
 !endif
 !ifndef LDS_COL_BG
-  !define LDS_COL_BG    0x00100C0B  ; #0B0C10
+  !define LDS_COL_BG    0x000B0C10  ; #0B0C10
 !endif
 !ifndef LDS_COL_FG
-  !define LDS_COL_FG    0x00F5F2F2  ; #F2F2F5
+  !define LDS_COL_FG    0x00F2F2F5  ; #F2F2F5
 !endif
 !ifndef LDS_COL_MUTED
-  !define LDS_COL_MUTED 0x00A39A9A  ; #9A9AA3
+  !define LDS_COL_MUTED 0x009A9AA3  ; #9A9AA3
 !endif
 !ifndef LDS_COL_BLUE
-  !define LDS_COL_BLUE  0x00FF840A  ; #0A84FF
+  !define LDS_COL_BLUE  0x000A84FF  ; #0A84FF
 !endif
+
+; Win32 messages (progress bar) want COLORREF = 0x00BBGGRR: derive it from RRGGBB.
+!define /math _bg_r1 ${LDS_COL_BG} >> 16
+!define /math _bg_r ${_bg_r1} & 0xFF
+!define /math _bg_g1 ${LDS_COL_BG} >> 8
+!define /math _bg_g ${_bg_g1} & 0xFF
+!define /math _bg_b1 ${LDS_COL_BG} & 0xFF
+!define /math _bg_b ${_bg_b1} << 16
+!define /math _bg_gs ${_bg_g} << 8
+!define /math _bg_bg ${_bg_b} | ${_bg_gs}
+!define /math LDS_BG_BGR ${_bg_bg} | ${_bg_r}
+!define /math _bl_r1 ${LDS_COL_BLUE} >> 16
+!define /math _bl_r ${_bl_r1} & 0xFF
+!define /math _bl_g1 ${LDS_COL_BLUE} >> 8
+!define /math _bl_g ${_bl_g1} & 0xFF
+!define /math _bl_b1 ${LDS_COL_BLUE} & 0xFF
+!define /math _bl_b ${_bl_b1} << 16
+!define /math _bl_gs ${_bl_g} << 8
+!define /math _bl_bg ${_bl_b} | ${_bl_gs}
+!define /math LDS_BLUE_BGR ${_bl_bg} | ${_bl_r}
+
+
 
 ; page geometry in dialog units (1 DU = 2px at 96dpi)
 !define LDS_PW 344        ; inner page width
@@ -275,7 +297,7 @@ FunctionEnd
   ${NSD_CreateLabel} ${x}u ${y}u ${w}u ${h}u "${text}"
   Pop $0
   SendMessage $0 ${WM_SETFONT} ${font} 1
-  SetCtlColors $0 ${color} 0x00171211  ; header PANEL #111217, opaque
+  SetCtlColors $0 ${color} 0x00111217  ; header PANEL #111217 (SetCtlColors takes RRGGBB), opaque
   !insertmacro LDS_CLIPSIB $0
   System::Call 'user32::SetWindowPos(i $0, i 0, i 0, i 0, i 0, i 0, i 0x0003)'  ; HWND_TOP, no move/size
 !macroend
@@ -319,19 +341,19 @@ Function lds.welcome
   !endif
   !ifdef LDS_CHIP1
     !if "${LDS_CHIP1}" != ""
-      !insertmacro LDS_DOT 25 104 0x00FF840A
+      !insertmacro LDS_DOT 25 104 0x000A84FF
       !insertmacro LDS_LABEL 33 102 90 12 "${LDS_CHIP1}" $LDS.FontSmall ${LDS_COL_FG}
     !endif
   !endif
   !ifdef LDS_CHIP2
     !if "${LDS_CHIP2}" != ""
-      !insertmacro LDS_DOT 131 104 0x000A9FFF
+      !insertmacro LDS_DOT 131 104 0x00FF9F0A
       !insertmacro LDS_LABEL 139 102 96 12 "${LDS_CHIP2}" $LDS.FontSmall ${LDS_COL_FG}
     !endif
   !endif
   !ifdef LDS_CHIP3
     !if "${LDS_CHIP3}" != ""
-      !insertmacro LDS_DOT 241 104 0x0058D130
+      !insertmacro LDS_DOT 241 104 0x0030D158
       !insertmacro LDS_LABEL 249 102 90 12 "${LDS_CHIP3}" $LDS.FontSmall ${LDS_COL_FG}
     !endif
   !endif
@@ -385,7 +407,7 @@ Function lds.dir
   ${NSD_CreateText} 24u 102u 236u 16u "$INSTDIR"
   Pop $LDS.DirField
   SendMessage $LDS.DirField ${WM_SETFONT} $LDS.FontBase 1
-  SetCtlColors $LDS.DirField ${LDS_COL_FG} 0x00171211
+  SetCtlColors $LDS.DirField ${LDS_COL_FG} 0x00111217
   !insertmacro LDS_BBTN 268 102 52 16 btn-browse.bmp $1 lds.browse
   !insertmacro LDS_BBTN 172 ${LDS_BTN_Y} ${LDS_BTN_G} ${LDS_BTN_H} btn-back.bmp    $2 lds.back
   !insertmacro LDS_BBTN 240 ${LDS_BTN_Y} ${LDS_BTN_W} ${LDS_BTN_H} btn-install.bmp $3 lds.dirgo
@@ -441,8 +463,8 @@ Function lds.instshow
     IntOp $R9 $R9 / 192     ; bar h
     GetDlgItem $1 $R4 1004
     ${If} $1 != 0
-      SendMessage $1 0x0401 0 ${LDS_COL_BG}   ; PBM_SETBKCOLOR
-      SendMessage $1 0x0409 0 ${LDS_COL_BLUE} ; PBM_SETBARCOLOR
+      SendMessage $1 0x0401 0 ${LDS_BG_BGR}   ; PBM_SETBKCOLOR (COLORREF = BGR)
+      SendMessage $1 0x0409 0 ${LDS_BLUE_BGR} ; PBM_SETBARCOLOR (COLORREF = BGR)
       !insertmacro LDS_MOVECTRL_PX $1 $R6 $R8 $R7 $R9
     ${EndIf}
     IntOp $R8 $R1 * 88
@@ -574,8 +596,8 @@ Function un.ldsInstShow
     IntOp $R9 $R9 / 192     ; bar h
     GetDlgItem $1 $R4 1004
     ${If} $1 != 0
-      SendMessage $1 0x0401 0 ${LDS_COL_BG}   ; PBM_SETBKCOLOR
-      SendMessage $1 0x0409 0 ${LDS_COL_BLUE} ; PBM_SETBARCOLOR
+      SendMessage $1 0x0401 0 ${LDS_BG_BGR}   ; PBM_SETBKCOLOR (COLORREF = BGR)
+      SendMessage $1 0x0409 0 ${LDS_BLUE_BGR} ; PBM_SETBARCOLOR (COLORREF = BGR)
       !insertmacro LDS_MOVECTRL_PX $1 $R6 $R8 $R7 $R9
     ${EndIf}
     IntOp $R8 $R1 * 88
