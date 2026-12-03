@@ -314,14 +314,18 @@ $dated=@(Get-ChildItem $dst -Directory -Filter 'PickCopy *' -ErrorAction Silentl
 if($dated.Count -ge 1){
   # Show the REAL copied photos: wide Explorer window, Large icons (thumbnails), then page down so all 30 are seen
   $dp=$dated[0].FullName
-  OpenExplorer $dp 0 0 1024 700; Start-Sleep 3
   $shx=New-Object -ComObject Shell.Application; $vm=''
-  foreach($w_ in @($shx.Windows())){ try{ if($w_.LocationURL -eq ('file:///' + ($dp -replace '\\','/') -replace ' ','%20')){ $w_.Document.CurrentViewMode=1; $vm='CurrentViewMode=1 (icons)'; try{ $w_.Document.IconSize=160 }catch{}; [void](New-Object -ComObject WScript.Shell).AppActivate($w_.HWND) } }catch{} }
-  Start-Sleep 5
-  $shell=New-Object -ComObject WScript.Shell
-  for($pg=1;$pg -le 4;$pg++){ Start-Sleep 4; [System.Windows.Forms.SendKeys]::SendWait('{PGDN}'); Write-Host "FOLDER-PAGE $pg" }
-  Start-Sleep 3
-  Add 'dated sub-folder opened on camera with thumbnails of the 30 copied photos (paged)' 'PASS' "$($dated[0].Name) $vm"
+  foreach($sub in @(Get-ChildItem $dp -Directory | Sort-Object Name)){
+    $sp_=$sub.FullName
+    OpenExplorer $sp_ 0 0 800 560; Start-Sleep 3
+    foreach($w_ in @($shx.Windows())){ try{ if($w_.LocationURL -eq (('file:///' + ($sp_ -replace '\\','/')) -replace ' ','%20')){ $w_.Document.CurrentViewMode=1; $vm+="$($sub.Name): CurrentViewMode=1; "; try{ $w_.Document.IconSize=96 }catch{}; [void](New-Object -ComObject WScript.Shell).AppActivate($w_.HWND) } }catch{} }
+    Start-Sleep 5
+    for($pg=1;$pg -le 3;$pg++){ Start-Sleep 4; [System.Windows.Forms.SendKeys]::SendWait('{PGDN}'); Write-Host "FOLDER-PAGE $($sub.Name) $pg" }
+    Start-Sleep 2
+    foreach($w_ in @($shx.Windows())){ try{ $w_.Quit() }catch{} }
+    Start-Sleep 2
+  }
+  Add 'dated sub-folders opened on camera with thumbnails (each of the 2 date folders, paged)' 'INFO' "$($dated[0].Name) $vm  (verify by viewing frames)"
   Write-Host ("COPIED-FILES " + (($outFiles | ForEach-Object Name) -join ', '))
   foreach($w_ in @($shx.Windows())){ try{ $w_.Quit() }catch{} }
   Start-Sleep 2
