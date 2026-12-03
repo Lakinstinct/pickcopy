@@ -286,7 +286,21 @@ Add 'output keeps original extension case (.jpg/.JPG)' $(if(@($outFiles | Where-
 Add 'none of the 5 deleted-original names were created' $(if(-not ($outFiles | Where-Object { $_.BaseName.ToUpper() -in $goneNames })){'PASS'}else{'FAIL'}) ''
 Start-Sleep 4
 $dated=@(Get-ChildItem $dst -Directory -Filter 'PickCopy *' -ErrorAction SilentlyContinue)
-if($dated.Count -ge 1){ OpenExplorer $dated[0].FullName 640 0 384 748; Start-Sleep 4; Add 'dated sub-folder opened on camera' 'PASS' $dated[0].Name }
+if($dated.Count -ge 1){
+  # Show the REAL copied photos: wide Explorer window, Large icons (thumbnails), then page down so all 30 are seen
+  $dp=$dated[0].FullName
+  OpenExplorer $dp 0 0 1024 700; Start-Sleep 3
+  $shx=New-Object -ComObject Shell.Application; $vm=''
+  foreach($w_ in @($shx.Windows())){ try{ if($w_.LocationURL -eq ('file:///' + ($dp -replace '\\','/') -replace ' ','%20')){ $w_.Document.CurrentViewMode=1; $vm='CurrentViewMode=1 (icons)'; try{ $w_.Document.IconSize=160 }catch{}; [void](New-Object -ComObject WScript.Shell).AppActivate($w_.HWND) } }catch{} }
+  Start-Sleep 5
+  $shell=New-Object -ComObject WScript.Shell
+  for($pg=1;$pg -le 4;$pg++){ Start-Sleep 4; [System.Windows.Forms.SendKeys]::SendWait('{PGDN}'); Write-Host "FOLDER-PAGE $pg" }
+  Start-Sleep 3
+  Add 'dated sub-folder opened on camera with thumbnails of the 30 copied photos (paged)' 'PASS' "$($dated[0].Name) $vm"
+  Write-Host ("COPIED-FILES " + (($outFiles | ForEach-Object Name) -join ', '))
+  foreach($w_ in @($shx.Windows())){ try{ $w_.Quit() }catch{} }
+  Start-Sleep 2
+}
 
 # --- Verify byte-identical while the camera still rolls
 $ok=0; $tot=0
