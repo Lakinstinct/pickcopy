@@ -234,7 +234,7 @@ FunctionEnd
   ; stock divider line (Static, id -1) above the button row
   StrCpy $R8 0
   ${Do}
-    FindWindowEx $R8 $HWNDPARENT $R8 "Static" ""
+    System::Call 'user32::FindWindowEx(i $HWNDPARENT, i $R8, t "Static", i 0) i .R8'
     ${If} $R8 == 0
       ${Break}
     ${EndIf}
