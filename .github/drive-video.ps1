@@ -59,10 +59,11 @@ function ThemedClick([int]$procId,[string]$which){
 $R=@(); function Add($n,$s,$d){ $script:R+=[pscustomobject]@{check=$n;result=$s;detail=$d}; Write-Host "ROW [$s] $n - $d" }
 $AE=[System.Windows.Automation.AutomationElement]; $root=$AE::RootElement
 function Glide($x,$y){ $p=[System.Windows.Forms.Cursor]::Position; for($i=1;$i -le 14;$i++){ [Win.Mouse]::SetCursorPos([int]($p.X+($x-$p.X)*$i/14),[int]($p.Y+($y-$p.Y)*$i/14)); Start-Sleep -Milliseconds 30 } }
-function SlowClick($e){ try{ $r=$e.Current.BoundingRectangle; if($r.Width -le 0){ return $false }
+$script:UseInvoke=$false
+function SlowClick($e,[switch]$InvokeFirst){ if($script:UseInvoke){ $InvokeFirst=$true }; try{ $r=$e.Current.BoundingRectangle; if($r.Width -le 0){ return $false }
   Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 700
-  $inv=$false; try{ $ip=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{}
-  if(-not $inv){ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
+  if($InvokeFirst){ try{ $ip=$e.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke() }catch{ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) } }
+  else { [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
   Start-Sleep -Milliseconds 2500; return $true }catch{ return $false } }
 function SlowType($t){ foreach($c in $t.ToCharArray()){ $k=[string]$c; if('{}[]()+^%~'.Contains($c)){ $k='{'+$c+'}' }; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds 130 } }
 function ById($scope,$id,$secs=15){ $c=New-Object System.Windows.Automation.PropertyCondition($AE::AutomationIdProperty,$id); for($i=0;$i -lt $secs;$i++){ $e=$scope.FindFirst('Descendants',$c); if($e){return $e}; Start-Sleep 1 }; return $null }
@@ -164,7 +165,19 @@ Add 'app window' 'PASS' "title=[$($win.Current.Name)]"
 PlaceApp 0 0 1010 700
 Start-Sleep 4  # welcome page on camera
 $w=ById $win 'w-skip' 10; if(-not $w){ $w=ByName $win 'Skip for now' 5 }
-if($w){ [void](SlowClick $w); Add 'welcome shown and skipped on camera' 'PASS' '' } else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
+$gone=$false
+if($w){
+  foreach($mode in 'mouse','invoke','keys'){
+    if($mode -eq 'mouse'){ [void](SlowClick $w) } elseif($mode -eq 'invoke'){ [void](SlowClick $w -InvokeFirst) } else { try{ $win.SetFocus() }catch{}; foreach($k in 1..8){ [System.Windows.Forms.SendKeys]::SendWait('{TAB}'); Start-Sleep -Milliseconds 300; }; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep 2 }
+    Start-Sleep 1
+    $still=ById $win 'w-skip' 2
+    if(-not $still -or $still.Current.BoundingRectangle.Width -le 0){ $gone=$true; Add 'welcome dialog skipped on camera' 'PASS' "via $mode"; if($mode -ne 'mouse'){ $script:UseInvoke=$true }; break }
+  }
+  if(-not $gone){ Add 'welcome dialog skipped on camera' 'FAIL' 'mouse, invoke and keys all left the dialog up - stopping early'
+    if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
+    if(Test-Path $mkv){ & ffmpeg -y -i $mkv -c copy "$Out\pickcopy-testing.mp4" 2>&1 | Out-Null }
+    $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
+} else { Add 'welcome shown' 'INCONCLUSIVE' 'no welcome on fresh profile' }
 
 # --- Three folder picks via the native dialogs, typed slowly on camera
 $labels=@('originals','client','copyto'); $paths=@($orig,$client,$dst)
@@ -174,6 +187,7 @@ for($k=0;$k -lt 3;$k++){
   if($bs.Count -lt 3){ Add "$($labels[$k]) Browse" 'FAIL' "$($bs.Count) Browse buttons"; continue }
   [void](SlowClick $bs[$k]); Start-Sleep 3
   $dlg=$null; for($i=0;$i -lt 15 -and -not $dlg;$i++){ foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $dlg=$t; break } }; if(-not $dlg){ Start-Sleep 1 } }
+  if(-not $dlg){ [void](SlowClick $bs[$k] -InvokeFirst); Start-Sleep 3; for($i=0;$i -lt 10 -and -not $dlg;$i++){ foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id -and $t.Current.Name -ne $win.Current.Name){ $dlg=$t; break } }; if(-not $dlg){ Start-Sleep 1 } } }
   if(-not $dlg){ Add "$($labels[$k]) folder dialog" 'FAIL' 'no dialog'; continue }
   try{ $dlg.SetFocus() }catch{}; Start-Sleep 1
   SlowType $paths[$k]; Start-Sleep -Milliseconds 600
