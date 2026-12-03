@@ -41,7 +41,7 @@ foreach($sub in '2026-11-30','2026-12-01'){
     $g.FillEllipse([Drawing.Brushes]::WhiteSmoke,(New-Object Drawing.Rectangle (100+($idx*53)%800),(150+($idx*97)%600),260,260))
     $f=New-Object Drawing.Font('Arial',120,[Drawing.FontStyle]::Bold)
     $g.DrawString("IMG_4{0:000}" -f $idx,$f,[Drawing.Brushes]::Black,80,900)
-    $bmp.Save(("$orig\$sub\IMG_4{0:000}.jpg" -f $idx),[Imaging.ImageFormat]::Jpeg); $g.Dispose(); $bmp.Dispose()
+    $bmp.Save(("$orig\$sub\IMG_4{0:000}.jpg" -f $idx),[System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $bmp.Dispose()
   }
 }
 [IO.File]::WriteAllBytes("$orig\2026-12-01\IMG_4025.CR2",[byte[]](0..255))
@@ -67,12 +67,20 @@ if($Setup){
     Add 'installer wizard window' 'PASS' "title=[$($iw.Current.Name)]"
     try{ $tp=$iw.GetCurrentPattern([System.Windows.Automation.TransformPattern]::Pattern); $tp.Move(150,60) }catch{}
     Start-Sleep 4
-    foreach($step in @('Next >','Install','Finish')){
-      $b=$null; for($i=0;$i -lt 120 -and -not $b;$i++){ $c=ByName $iw $step 1; if($c -and $c.Current.IsEnabled){ $b=$c } }
-      if($b){ Start-Sleep 3; [void](SlowClick $b); Add "installer: clicked [$step] on camera" 'PASS' '' }
-      else { Add "installer: [$step] button" 'FAIL' 'not found/enabled in time' }
-      if($step -eq 'Next >'){ Start-Sleep 3; $b2=ByName $iw 'Next >' 5; if($b2 -and $b2.Current.IsEnabled){ [void](SlowClick $b2); Add 'installer: clicked [Next >] (folder page) on camera' 'PASS' '' } }
+    $clicked=@(); $deadline=(Get-Date).AddSeconds(240); $done=$false
+    while((Get-Date) -lt $deadline -and -not $done){
+      $b=$null; $nm=''
+      foreach($step in @('Finish','Install','Next >')){ $c=ByName $iw $step 1; if($c -and $c.Current.IsEnabled -and $c.Current.BoundingRectangle.Width -gt 0){ $b=$c; $nm=$step; break } }
+      if(-not $b){ Start-Sleep 1; continue }
+      Start-Sleep 3
+      $r=$b.Current.BoundingRectangle; Glide ([int]($r.X+$r.Width/2)) ([int]($r.Y+$r.Height/2)); Start-Sleep -Milliseconds 800
+      $inv=$false; try{ $ip=$b.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern); $ip.Invoke(); $inv=$true }catch{}
+      if(-not $inv){ [Win.Mouse]::mouse_event(2,0,0,0,0); Start-Sleep -Milliseconds 130; [Win.Mouse]::mouse_event(4,0,0,0,0) }
+      $clicked+=$nm; Add "installer: clicked [$nm] on camera" 'PASS' $(if($inv){'invoke'}else{'mouse'})
+      Start-Sleep 4
+      if($nm -eq 'Finish'){ $done=$true }
     }
+    if(-not $done){ Add 'installer: reached Finish' 'FAIL' ("clicked: " + ($clicked -join ', ')) }
     Start-Sleep 3
   }
   if(-not (Test-Path $Exe)){ Add 'PickCopy installed by the wizard' 'FAIL' $Exe; $R|ConvertTo-Json|Set-Content "$Out\video.json"; Stop-Process -Id $ff.Id -Force; exit 1 }
