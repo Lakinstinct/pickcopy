@@ -86,7 +86,7 @@ foreach($im in $stock){
   for($try=1;$try -le 8 -and -not $got;$try++){
     try{ Invoke-WebRequest -UseBasicParsing -Uri $im.url -OutFile $file -Headers @{ 'User-Agent'='PickCopyTest/1.0 (test fixtures; github.com/Lakinstinct/pickcopy)' } -TimeoutSec 60
       $h=(Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Start-Sleep 2 } }catch{ Write-Host "download retry $try for $($im.name): $($_.Exception.Message)"; Start-Sleep (5*$try) }
+      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Write-Host "download mismatch $($im.name): size=$((Get-Item $file).Length) sha=$h"; Start-Sleep 2 } }catch{ Write-Host "download retry $try for $($im.name): $($_.Exception.Message)"; Start-Sleep (5*$try) }
   }
   if($got){ $dlOk++ } else { $dlBad+=$im.name; Remove-Item $file -EA SilentlyContinue }
   Start-Sleep -Milliseconds 1500
