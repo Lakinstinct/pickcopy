@@ -74,30 +74,34 @@ function OpenExplorer($path,$x,$y,$w,$h){ Start-Process explorer.exe $path; Star
   $sh=New-Object -ComObject Shell.Application
   foreach($w_ in @($sh.Windows())){ if($w_.LocationURL -eq ('file:///' + ($path -replace '\\','/'))){ $w_.Left=$x; $w_.Top=$y; $w_.Width=$w; $w_.Height=$h; return } } }
 
-# --- Seed real images: 24 distinct JPEGs in two dated sub-folders + 2 RAW-extension files
+# --- Seed REAL photos: 25 free-licence stock JPEGs (Wikimedia Commons, see .github/stock-images.json and STOCK-CREDITS.md)
+# in two dated sub-folders with mixed .jpg/.JPG extensions, plus 2 RAW-extension dummies.
 $orig="$Base\orig"; $client="$Base\client"; $dst="$Base\out"
 Remove-Item $Base -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$orig\2026-11-30","$orig\2026-12-01",$client,$dst | Out-Null
-$idx=0
-foreach($sub in '2026-11-30','2026-12-01'){
-  foreach($k in 1..12){ $idx++
-    $bmp=New-Object Drawing.Bitmap 1600,1200; $g=[Drawing.Graphics]::FromImage($bmp)
-    $c1=[Drawing.Color]::FromArgb(($idx*47)%200+30,($idx*89)%200+30,($idx*131)%200+30)
-    $c2=[Drawing.Color]::FromArgb(($idx*67)%200+30,($idx*23)%200+30,($idx*179)%200+30)
-    $br=New-Object Drawing.Drawing2D.LinearGradientBrush ((New-Object Drawing.Rectangle 0,0,1600,1200)),$c1,$c2,45
-    $g.FillRectangle($br,(New-Object Drawing.Rectangle 0,0,1600,1200))
-    $g.FillEllipse([Drawing.Brushes]::WhiteSmoke,(New-Object Drawing.Rectangle (100+($idx*53)%800),(150+($idx*97)%600),260,260))
-    $f=New-Object Drawing.Font('Arial',120,[Drawing.FontStyle]::Bold)
-    $g.DrawString("IMG_4{0:000}" -f $idx,$f,[Drawing.Brushes]::Black,80,900)
-    $bmp.Save(("$orig\$sub\IMG_4{0:000}.jpg" -f $idx),[System.Drawing.Imaging.ImageFormat]::Jpeg); $g.Dispose(); $bmp.Dispose()
+$stock=Get-Content (Join-Path $PSScriptRoot 'stock-images.json') -Raw | ConvertFrom-Json
+$dlOk=0; $dlBad=@()
+foreach($im in $stock){
+  $file="$orig\$($im.folder)\$($im.name).$($im.ext)"; $got=$false
+  for($try=1;$try -le 4 -and -not $got;$try++){
+    try{ Invoke-WebRequest -UseBasicParsing -Uri $im.url -OutFile $file -Headers @{ 'User-Agent'='PickCopyTest/1.0 (test fixtures; github.com/Lakinstinct/pickcopy)' } -TimeoutSec 60
+      $h=(Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
+      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Start-Sleep 2 } }catch{ Start-Sleep (3*$try) }
   }
+  if($got){ $dlOk++ } else { $dlBad+=$im.name; Remove-Item $file -EA SilentlyContinue }
+  Start-Sleep -Milliseconds 600
 }
-[IO.File]::WriteAllBytes("$orig\2026-12-01\IMG_4025.CR2",[byte[]](0..255))
-[IO.File]::WriteAllBytes("$orig\2026-11-30\IMG_4026.NEF",[byte[]](255..0))
-foreach($n in 'IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024'){ [IO.File]::WriteAllBytes("$client\$n.jpg",[byte[]](9,9)) }
+Add 'stock photos downloaded (real JPEGs, sha256 matches manifest)' $(if($dlOk -eq 25){'PASS'}else{'FAIL'}) "$dlOk/25 ok; failed: $($dlBad -join ',')"
+if($dlOk -lt 25){ Add 'driver stopped early' 'FAIL' 'stock images missing - not substituting fake ones'; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
+[IO.File]::WriteAllBytes("$orig\2026-12-01\IMG_4101.CR2",[byte[]](0..255))
+[IO.File]::WriteAllBytes("$orig\2026-11-30\IMG_4102.NEF",[byte[]](255..0))
+# Client picks: 8 real names (three in lower case to exercise Ignore case) + 1 name with no original
+$picks='IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024'
+foreach($n in $picks){ $nm= if($n -in 'IMG_4005','IMG_4013','IMG_4021'){ $n.ToLower() } else { $n }; [IO.File]::WriteAllBytes("$client\$nm.jpg",[byte[]](9,9)) }
 [IO.File]::WriteAllBytes("$client\IMG_4099.jpg",[byte[]](9,9))
 $seeded=@(Get-ChildItem $orig -Recurse -File).Count
-Add 'seeded real images' $(if($seeded -eq 26){'PASS'}else{'FAIL'}) "$seeded files (24 JPEG + 2 RAW) in two dated sub-folders"
+$totMB=[math]::Round((Get-ChildItem $orig -Recurse -File | Measure-Object Length -Sum).Sum/1MB,1)
+Add 'seeded real images' $(if($seeded -eq 27){'PASS'}else{'FAIL'}) "$seeded files ($totMB MB: 25 real JPEGs, mixed .jpg/.JPG, 2 dated sub-folders, + 2 RAW-extension dummies); client list 9 names (3 lower-case, 1 with no original)"
 
 # --- Start recording (mkv survives a hard stop; remuxed to mp4 at the end)
 $mkv="$Out\pickcopy-testing.mkv"
@@ -156,6 +160,8 @@ if($Setup -and -not $Themed){
   Add 'PickCopy installed by the wizard' 'PASS' $Exe
 }
 
+$vi=(Get-Item $Exe).VersionInfo
+Add 'installed exe FileVersion 1.1.0.0' $(if($vi.FileVersion -eq '1.1.0.0'){'PASS'}else{'FAIL'}) "FileVersion=$($vi.FileVersion) ProductVersion=$($vi.ProductVersion) Company=$($vi.CompanyName) Copyright=$($vi.LegalCopyright)"
 # --- Fresh profile: film the first-run welcome, then drive EVERYTHING BY KEYBOARD (mouse/Invoke do not reach apps on this runner desktop)
 $cfg="$env:APPDATA\PickCopy"; if(Test-Path $cfg){ Rename-Item $cfg "$cfg.bak-video" -Force }
 $p=Start-Process $Exe -PassThru
@@ -168,7 +174,7 @@ function Check-LogFile($expectEnd){ $ld="$env:USERPROFILE\Documents\PickCopy\Log
   Add 'log has Preview and Copy lines' $(if($txt -match 'Preview started' -and $txt -match 'Copy finished'){'PASS'}else{'INFO'}) ''
   if($expectEnd){ Add 'log has session ended on close' $(if($txt -match 'session ended'){'PASS'}else{'FAIL'}) '' }
   Copy-Item $f.FullName "$Out\app-log-copy.txt" -EA SilentlyContinue }
-function Finish-Early($why){ Add 'driver stopped early' 'FAIL' $why; try{ Keys '%s' 'Alt+S to show Application Log' 6000 }catch{}; Check-LogFile $false; if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
+function Finish-Early($why){ Add 'driver stopped early' 'FAIL' $why; try{ Keys '%s' 'Alt+S to show Application Log' 2000; if(-not (Visible 's-lang')){ $n=ById $win 'nav-settings' 3; if($n){ [void](FocusEnter $n 'settings') } }; Start-Sleep 6 }catch{}; Check-LogFile $false; if(-not $ff.HasExited){ Stop-Process -Id $ff.Id -Force }; Start-Sleep 4
   if(Test-Path $mkv){ & ffmpeg -y -i $mkv -c copy "$Out\pickcopy-testing.mp4" 2>&1 | Out-Null }; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
 if(-not $win){ Finish-Early 'no app window in 60s' }
 Add 'app window' 'PASS' "title=[$($win.Current.Name)]"
@@ -176,6 +182,17 @@ PlaceApp 0 0 1010 700
 function Focus-App(){ try{ [void][Nat]::SetForegroundWindow([IntPtr]$win.Current.NativeWindowHandle) }catch{} ; Start-Sleep -Milliseconds 400 }
 function Keys($k,$label,$wait=2500){ Focus-App; [System.Windows.Forms.SendKeys]::SendWait($k); Start-Sleep -Milliseconds $wait; Write-Host "KEYS $label $k" }
 function FocusEnter($el,$label){ if(-not $el){ return $false }; try{ $el.SetFocus() }catch{}; Start-Sleep -Milliseconds 700; [System.Windows.Forms.SendKeys]::SendWait('{ENTER}'); Start-Sleep -Milliseconds 2200; return $true }
+function LogText(){ $ld="$env:USERPROFILE\Documents\PickCopy\Logs"; $f=Get-ChildItem $ld -Filter 'PickCopy-*.log' -EA SilentlyContinue | Sort-Object LastWriteTime | Select-Object -Last 1; if($f){ return (Get-Content $f.FullName -Raw) } else { return '' } }
+function LogCount($pat){ return ([regex]::Matches((LogText),$pat)).Count }
+# Press: try the Alt shortcut; if its effect is not seen, fall back to focus + Enter on the control. Records which one worked.
+function Press($alt,$id,$label,[scriptblock]$effect){
+  Keys $alt "Alt shortcut for $label" 2500
+  if(& $effect){ Add "$label via Alt shortcut" 'PASS' $alt; return 'alt' }
+  $el=ById $win $id 5
+  if($el){ [void](FocusEnter $el $label); Start-Sleep 1
+    if(& $effect){ Add "$label via focus+Enter fallback (Alt shortcut did nothing)" 'PASS' $id; return 'fallback' } }
+  Add "$label" 'FAIL' "neither Alt shortcut nor focus+Enter had an effect ($id)"; return 'none' }
+function Visible($id){ $e=ById $win $id 2; return ($e -and $e.Current.BoundingRectangle.Width -gt 0) }
 Start-Sleep 4  # welcome page on camera
 $w=ById $win 'w-skip' 10
 if($w){ Keys '{ESC}' 'Esc = Skip for now' 2500
@@ -193,7 +210,6 @@ for($k=0;$k -lt 3;$k++){
   $via='Alt+'+($k+1)
   if(-not $dlg){
     $tops=@(); foreach($t in $root.FindAll('Children',[System.Windows.Automation.Condition]::TrueCondition)){ if($t.Current.ProcessId -eq $p.Id){ $tops+="[$($t.Current.Name)]" } }
-    if($k -eq 0){ Keys '%s' 'show log in Settings' 6000; Keys '%0' 'back to Home' 1500 }
     Add "Alt+$($k+1) opened a native dialog" 'INFO' ("no; top-level windows of the app process: " + ($tops -join ' '))
     $bs=$win.FindAll('Descendants',(New-Object System.Windows.Automation.AndCondition((New-Object System.Windows.Automation.PropertyCondition($AE::NameProperty,'Browse')),(New-Object System.Windows.Automation.PropertyCondition($AE::ControlTypeProperty,[System.Windows.Automation.ControlType]::Button)))))
     if($bs.Count -gt $k){ [void](FocusEnter $bs[$k] 'browse'); $via='focus+Enter fallback' ; for($i=0;$i -lt 8 -and -not $dlg;$i++){ $dlg=Find-Dlg; if(-not $dlg){ Start-Sleep 1 } } }
@@ -209,24 +225,34 @@ for($k=0;$k -lt 3;$k++){
   Start-Sleep 2
 }
 
-# --- Preview (Alt+P), wait for Copy files to enable
+# --- Real Preview with the 25 stock photos: the log and tiles must show 8 matched, 1 not found
 $pv=ById $win 'btn-preview' 5
 Add 'Preview enabled after the three picks' $(if($pv -and $pv.Current.IsEnabled){'PASS'}else{'FAIL'}) 'keyboard'
-Keys '%p' 'Alt+P Preview' 1500
-$cp=$null; for($i=0;$i -lt 40;$i++){ Start-Sleep 1; $c=ById $win 'btn-copy' 1; if($c -and $c.Current.IsEnabled){ $cp=$c; break } }
-Add 'Preview completes, Copy files enabled' $(if($cp){'PASS'}else{'FAIL'}) 'Alt+P'
-if(-not $cp){ Finish-Early 'preview never enabled Copy files - folder picks did not take' }
+$pc0=LogCount 'Preview started'
+[void](Press '%p' 'btn-preview' 'Preview' { (LogCount 'Preview started') -gt $pc0 })
+$cp=$null; for($i=0;$i -lt 60;$i++){ Start-Sleep 1; $c=ById $win 'btn-copy' 1; if($c -and $c.Current.IsEnabled){ $cp=$c; break } }
+Add 'Preview completes, Copy files enabled' $(if($cp){'PASS'}else{'FAIL'}) ''
+if(-not $cp){ Finish-Early 'preview never enabled Copy files' }
+$lt=LogText
+Add 'Preview counts: 8 names matched, 1 not found (stock photos, mixed case names and extensions)' $(if($lt -match 'Preview: 8 names matched, 1 not found'){'PASS'}else{'FAIL'}) (([regex]::Match($lt,'Preview: [^\r\n]*')).Value)
 $vl=ById $win 'btn-lists' 5
-if($vl -and $vl.Current.IsEnabled){ Keys '%w' 'Alt+W View lists' 3000; Keys '{ESC}' 'Esc close' 1500; Add 'View lists dialog shown on camera (Alt+W, Esc)' 'PASS' '' }
+if($vl -and $vl.Current.IsEnabled){ Keys '%w' 'Alt+W View lists' 3000; Keys '{ESC}' 'Esc close' 1500; Add 'View lists dialog shown on camera' 'INFO' 'Alt+W then Esc (effect not checked)' }
 
 # --- The money shot: app left, destination Explorer right, files visibly land
 PlaceApp 0 0 630 748
 OpenExplorer $dst 640 0 384 748
 Start-Sleep 2
-Keys '%c' 'Alt+C Copy files' 1000
-Add 'Copy files via Alt+C' 'PASS' 'keyboard'
-$copied=$false; for($i=0;$i -lt 60;$i++){ Start-Sleep 1; if((Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue).Count -ge 8){ $copied=$true; break } }
-Add 'copies visibly land in the Copy To folder' $(if($copied){'PASS'}else{'FAIL'}) ''
+$cc0=LogCount 'Copy started'
+[void](Press '%c' 'btn-copy' 'Copy files' { (LogCount 'Copy started') -gt $cc0 })
+$copied=$false; for($i=0;$i -lt 90;$i++){ Start-Sleep 1; if((LogCount 'Copy finished') -ge 1){ $copied=$true; break } }
+Add 'Copy finished (log)' $(if($copied){'PASS'}else{'FAIL'}) (([regex]::Match((LogText),'Copy finished[^\r\n]*')).Value)
+$outFiles=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue)
+Add 'output has exactly 8 files' $(if($outFiles.Count -eq 8){'PASS'}else{'FAIL'}) "$($outFiles.Count) files, $([math]::Round(($outFiles|Measure-Object Length -Sum).Sum/1MB,1)) MB"
+$want=@('IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024')
+$gotNames=@($outFiles | ForEach-Object { $_.BaseName.ToUpper() } | Sort-Object)
+Add 'output file names are the 8 picked names (case-insensitive)' $(if((@(Compare-Object $want $gotNames)).Count -eq 0){'PASS'}else{'FAIL'}) ($outFiles.Name -join ', ')
+Add 'output keeps original extension case (.jpg/.JPG)' $(if(@($outFiles | Where-Object { $_.Extension -cin '.jpg','.JPG' }).Count -eq $outFiles.Count){'PASS'}else{'FAIL'}) (($outFiles | ForEach-Object Extension | Sort-Object -Unique) -join ' ')
+Add 'no RAW dummies or IMG_4099 copied' $(if(-not ($outFiles | Where-Object { $_.Name -match 'IMG_4099|\.(CR2|NEF)$' })){'PASS'}else{'FAIL'}) ''
 Start-Sleep 4
 $dated=@(Get-ChildItem $dst -Directory -Filter 'PickCopy *' -ErrorAction SilentlyContinue)
 if($dated.Count -ge 1){ OpenExplorer $dated[0].FullName 640 0 384 748; Start-Sleep 4; Add 'dated sub-folder opened on camera' 'PASS' $dated[0].Name }
@@ -243,7 +269,7 @@ Add 'IMG_4099 (no original) not created' $(if(-not (Get-ChildItem $dst -Recurse 
 
 # --- Settings (Alt+S): language Tamil then English via keyboard on the select
 PlaceApp 0 0 1010 700
-Keys '%s' 'Alt+S Settings' 2500
+[void](Press '%s' 'nav-settings' 'Settings' { Visible 's-lang' }); Start-Sleep 6  # Application Log (with the key: debug lines) on camera
 $lang=ById $win 's-lang' 8
 if($lang){ try{ $lang.SetFocus() }catch{}; Start-Sleep 1
   [System.Windows.Forms.SendKeys]::SendWait('{DOWN}'); Start-Sleep 3
@@ -254,15 +280,16 @@ if($lang){ try{ $lang.SetFocus() }catch{}; Start-Sleep 1
 else { Add 'Settings language combo' 'FAIL' 's-lang not found' }
 
 # --- Help (Alt+H), guided tour from the keyboard, then About (Alt+A) and Exit (Alt+X)
-Keys '%h' 'Alt+H Help' 2500
+[void](Press '%h' 'mi-help' 'Help' { Visible 'b-tour' })
 $bt=ById $win 'b-tour' 8
 if($bt){ [void](FocusEnter $bt 'tour'); $tn=ById $win 'tour-next' 8
   if($tn){ [void](FocusEnter $tn 'next'); [void](FocusEnter (ById $win 'tour-next' 3) 'next2') }
   $ts=ById $win 'tour-skip' 5; if($ts){ [void](FocusEnter $ts 'skip') }
   Add 'guided tour run on camera (keyboard)' $(if($tn){'PASS'}else{'FAIL'}) '' } else { Add 'tour from Help' 'FAIL' 'b-tour not found' }
-Keys '%a' 'Alt+A About' 3000; Keys '{ESC}' 'Esc' 1500; Add 'About shown on camera (Alt+A)' 'PASS' 'keyboard'
+[void](Press '%a' 'mi-about' 'About' { Visible 'about-ok' }); Keys '{ESC}' 'Esc' 1500
 Keys '%x' 'Alt+X Exit' 3000
-Add 'Exit closes the app (Alt+X)' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) ''
+if(-not $p.HasExited){ $xb=ByName $win 'Exit' 3; if($xb){ [void](FocusEnter $xb 'exit') } }
+Add 'Exit closes the app' $(if($p.WaitForExit(15000)){'PASS'}else{'FAIL'}) ''
 Start-Sleep 2; Check-LogFile $true
 
 # --- Stop recording, remux to mp4
