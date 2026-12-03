@@ -85,6 +85,11 @@ public class T {
      if(sb.ToString()=="Button"||sb.ToString()=="Static") o.Add(h); }
    return o;
  }
+ public static List<IntPtr> Children(IntPtr root){
+   kids=new List<IntPtr>();
+   EnumChildWindows(root,new CB(Collect),IntPtr.Zero);
+   return kids;
+ }
 }
 "@
 if(-not ([System.Management.Automation.PSTypeName]'T').Type){ Write-Host 'FATAL: Add-Type class T failed to compile'; exit 1 }
@@ -155,6 +160,17 @@ function ShotWin([IntPtr]$h,[string]$name){
 }
 # Regression check for the clipped-wizard bug (run 47098250565: page content
 # overflowed the window; clicks still landed on off-screen children, hiding it).
+function DumpChrome([IntPtr]$h,[string]$tag){
+  # Diagnose leftover stock chrome (e.g. a stray bottom strip): every direct
+  # child of the wizard window with class, id, visibility, rect and text start.
+  foreach($k in [T]::Children($h)){
+    $c=New-Object System.Text.StringBuilder 64; [T]::GetClassName($k,$c,64)|Out-Null
+    $t=New-Object System.Text.StringBuilder 128; [T]::GetWindowText($k,$t,128)|Out-Null
+    $r=New-Object T+RECT; [T]::GetWindowRect($k,[ref]$r)|Out-Null
+    $txt=$t.ToString(); if($txt.Length -gt 40){ $txt=$txt.Substring(0,40) }
+    Write-Host ("CHROME[{0}] id={1} class={2} vis={3} rect={4},{5}..{6},{7} text=[{8}]" -f $tag,[T]::GetDlgCtrlID($k),$c.ToString(),[T]::IsWindowVisible($k),$r.Left,$r.Top,$r.Right,$r.Bottom,$txt)
+  }
+}
 function ClipCheck([IntPtr]$h,[string]$page){
   if($h -eq [IntPtr]0){ Row "$page controls inside window (no clip)" 'FAIL' 'window handle 0'; return }
   $r=New-Object T+RECT; [T]::GetWindowRect($h,[ref]$r)|Out-Null
@@ -188,6 +204,7 @@ Row 'installer window appears' 'PASS' "title=[$($w.MainWindowTitle)]"
 $h=ResolveHwnd $w.Id
 ShotWin $h 'theme-1-welcome.png'
 ClipCheck $h 'welcome'
+DumpChrome $h 'welcome'
 
 # Detour: Customize (middle button) -> dir page -> Back -> welcome, to prove
 # the dir page and Back navigation. Welcome Install is the one-click design
@@ -277,8 +294,8 @@ ClipCheck $uh 'uninstall confirm'
   }
 }
 
-$rows | ConvertTo-Json | Set-Content $Out
 if(Test-Path "$env:TEMP\lds-fit.log"){ Get-Content "$env:TEMP\lds-fit.log" | ForEach-Object { Write-Host "FITLOG $_" } } else { Write-Host 'FITLOG none (timer/fit never ran)' }
+$rows | ConvertTo-Json | Set-Content $Out
 $fails=@($rows | Where-Object result -eq 'FAIL')
 "theme rows: $($rows.Count), FAIL: $($fails.Count)"
 if($fails.Count -gt 0){ exit 1 }

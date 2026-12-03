@@ -4,29 +4,63 @@
 ; only the UI layer differs. Output keeps a -modern suffix so the proven
 ; classic installer stays the shipping default until the theme is approved.
 ; ============================================================================
-!define INFO_PROJECTNAME    "PickCopy"
-!define INFO_COMPANYNAME    "PickCopy"
-!define INFO_PRODUCTNAME    "PickCopy"
-!define INFO_PRODUCTVERSION "1.01"
-!define INFO_COPYRIGHT      "PickCopy"
-!define PRODUCT_EXECUTABLE  "PickCopy.exe"
-!define WAILS_INSTALL_SCOPE "user"   # per-user install in %LOCALAPPDATA%\Programs, no UAC prompt
+; --- per-app config ----------------------------------------------------------
+; Every value can come from makensis /D (see build-installer.ps1 + app.json);
+; these !ifndef blocks are only the fallback defaults for hand builds.
+!ifndef INFO_PROJECTNAME
+  !define INFO_PROJECTNAME    "PickCopy"
+!endif
+!ifndef INFO_COMPANYNAME
+  !define INFO_COMPANYNAME    "PickCopy"
+!endif
+!ifndef INFO_PRODUCTNAME
+  !define INFO_PRODUCTNAME    "PickCopy"
+!endif
+!ifndef INFO_PRODUCTVERSION
+  !define INFO_PRODUCTVERSION "1.01"
+!endif
+!ifndef INFO_VERSION4
+  !define INFO_VERSION4       "1.1.0.0"   ; strict 4-part for VIProductVersion
+!endif
+!ifndef INFO_COPYRIGHT
+  !define INFO_COPYRIGHT      "PickCopy"
+!endif
+!ifndef PRODUCT_EXECUTABLE
+  !define PRODUCT_EXECUTABLE  "PickCopy.exe"
+!endif
+!ifndef WAILS_INSTALL_SCOPE
+  !define WAILS_INSTALL_SCOPE "user"   # per-user install in %LOCALAPPDATA%\Programs, no UAC prompt
+!endif
 
 ; --- theme config (per-app) --------------------------------------------------
-!define LDS_APP_NAME   "PickCopy"
-!define LDS_APP_EXE    "PickCopy.exe"
-!define LDS_APP_TAGLINE "Copies the original photos your client picked. Nothing is ever overwritten."
-!define LDS_APP_CREDIT "Inspired by Sanjay Kumar Swami's Studio Helper Software"
-!define LDS_CHIP1 "Never overwrites"
-!define LDS_CHIP2 "Preview before copy"
-!define LDS_CHIP3 "Fully local, no cloud"
+!ifndef LDS_APP_NAME
+  !define LDS_APP_NAME   "PickCopy"
+!endif
+!ifndef LDS_APP_EXE
+  !define LDS_APP_EXE    "PickCopy.exe"
+!endif
+!ifndef LDS_APP_TAGLINE
+  !define LDS_APP_TAGLINE "Copies the original photos your client picked. Nothing is ever overwritten."
+!endif
+!ifndef LDS_CHIP1
+  !define LDS_CHIP1 "Never overwrites"
+!endif
+!ifndef LDS_CHIP2
+  !define LDS_CHIP2 "Preview before copy"
+!endif
+!ifndef LDS_CHIP3
+  !define LDS_CHIP3 "Fully local, no cloud"
+!endif
+!ifndef LDS_APP_CREDIT
+  !define LDS_APP_CREDIT "Inspired by Sanjay Kumar Swami's Studio Helper Software"
+!endif
 
 Unicode true
 
 !include "wails_tools.nsh"
 
-VIProductVersion "1.1.0.0"
-VIFileVersion    "1.1.0.0"
+VIProductVersion "${INFO_VERSION4}"
+VIFileVersion    "${INFO_VERSION4}"
 VIAddVersionKey "CompanyName"     "${INFO_COMPANYNAME}"
 VIAddVersionKey "FileDescription" "${INFO_PRODUCTNAME} Installer"
 VIAddVersionKey "ProductVersion"  "${INFO_PRODUCTVERSION}"
@@ -36,9 +70,12 @@ VIAddVersionKey "ProductName"     "${INFO_PRODUCTNAME}"
 
 ManifestDPIAware true
 
-!if /FileExists "icon.ico"
-  Icon "icon.ico"
-  UninstallIcon "icon.ico"
+!ifndef INFO_ICON
+  !define INFO_ICON "icon.ico"
+!endif
+!if /FileExists "${INFO_ICON}"
+  Icon "${INFO_ICON}"
+  UninstallIcon "${INFO_ICON}"
 !endif
 
 !include "theme\ModernLDS.nsh"
@@ -64,6 +101,13 @@ UninstPage instfiles un.ldsInstShow
 
 Function .onInit
    !insertmacro wails.checkArchitecture
+   InitPluginsDir
+   !insertmacro LDS_EXTRACT_ASSETS
+   !insertmacro LDS_MAKEFONTS
+FunctionEnd
+
+Function un.onInit
+   ; the uninstaller is a separate exe: it needs its own assets and fonts
    InitPluginsDir
    !insertmacro LDS_EXTRACT_ASSETS
    !insertmacro LDS_MAKEFONTS

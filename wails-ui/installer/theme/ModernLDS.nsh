@@ -10,15 +10,17 @@
 ;   LDS_APP_NAME      "PickCopy"
 ;   LDS_APP_EXE       "PickCopy.exe"        (for launch-on-finish)
 ;   LDS_APP_TAGLINE   one-line description  (default: none)
-;   LDS_BRAND         header strip text     (default "LAKSHAN DEVSTUDIO")
+;   LDS_BRAND         header strip text, drawn at runtime (default "LAKSHAN DEVSTUDIO")
 ;   LDS_DIR_PAGE      1 = offer Customize > install-folder page (default 1)
 ;   LDS_LAUNCH        1 = offer launch-on-finish checkbox   (default 1)
 ;   LDS_COL_BG / LDS_COL_FG / LDS_COL_MUTED / LDS_COL_BLUE
 ;     theme colours as Win32 COLORREF (0x00BBGGRR)
 ;
-; Required assets (see theme/gen_assets.py): header.bmp, btn-install.bmp,
-; btn-customize.bmp, btn-cancel.bmp, btn-back.bmp, btn-browse.bmp,
-; btn-close.bmp, btn-uninstall.bmp, check.bmp - baked at 2x, matted on BG.
+; Required assets (see theme/gen_assets.py): header.bmp (brandmark only),
+; btn-install.bmp, btn-customize.bmp, btn-cancel.bmp, btn-back.bmp,
+; btn-browse.bmp, btn-close.bmp, btn-uninstall.bmp, check.bmp - baked at 2x,
+; matted on BG. Bitmaps are stretched into their controls at runtime
+; (NSD_SetStretchedImage), so control size always follows the page geometry.
 ; ============================================================================
 !ifndef LDS_MODERN_NSH
 !define LDS_MODERN_NSH
@@ -63,6 +65,7 @@ Var LDS.Dialog
 Var LDS.FontTitle
 Var LDS.FontBase
 Var LDS.FontSmall
+Var LDS.FontBrand
 Var LDS.WantDir
 Var LDS.Launch
 Var LDS.DirField
@@ -93,6 +96,8 @@ Var LDS.UnAllCb    ; uninstaller: handle of the remove-all checkbox
   Pop $LDS.FontBase
   System::Call 'gdi32::CreateFont(i -12, i 0, i 0, i 0, i 400, i 0, i 0, i 0, i 1, i 0, i 0, i 0, i 0, t "Segoe UI") i .s'
   Pop $LDS.FontSmall
+  System::Call 'gdi32::CreateFont(i -11, i 0, i 0, i 0, i 600, i 0, i 0, i 0, i 1, i 0, i 0, i 0, i 0, t "Segoe UI") i .s'
+  Pop $LDS.FontBrand
 !macroend
 
 ; Self-calibrating page fit. nsDialogs places controls with ONE px-per-DU
@@ -232,6 +237,8 @@ FunctionEnd
   ${NSD_CreateBitmap} 0u 0u ${LDS_PW}u ${LDS_HEAD_H}u ""
   Pop $0
   ${NSD_SetStretchedImage} $0 "$PLUGINSDIR\header.bmp" $LDS.Img
+  ; brand text is runtime, not baked: rebrand via LDS_BRAND, no asset regen
+  !insertmacro LDS_LABEL_T 35 11 240 13 "${LDS_BRAND}" $LDS.FontBrand ${LDS_COL_MUTED}
 !macroend
 
 !macro LDS_LABEL x y w h text font color
@@ -239,6 +246,14 @@ FunctionEnd
   Pop $0
   SendMessage $0 ${WM_SETFONT} ${font} 1
   SetCtlColors $0 ${color} ${LDS_COL_BG}
+!macroend
+
+; Label on top of a bitmap (header band): transparent background.
+!macro LDS_LABEL_T x y w h text font color
+  ${NSD_CreateLabel} ${x}u ${y}u ${w}u ${h}u "${text}"
+  Pop $0
+  SendMessage $0 ${WM_SETFONT} ${font} 1
+  SetCtlColors $0 ${color} transparent
 !macroend
 
 !macro LDS_DOT x y color
@@ -274,22 +289,32 @@ Function lds.welcome
   !insertmacro LDS_HEADER
   !insertmacro LDS_LABEL ${LDS_MX} 54 296 22 "${LDS_APP_NAME}" $LDS.FontTitle ${LDS_COL_FG}
   !ifdef LDS_APP_TAGLINE
-    !insertmacro LDS_LABEL ${LDS_MX} 80 296 13 "${LDS_APP_TAGLINE}" $LDS.FontBase ${LDS_COL_MUTED}
+    !if "${LDS_APP_TAGLINE}" != ""
+      !insertmacro LDS_LABEL ${LDS_MX} 80 296 13 "${LDS_APP_TAGLINE}" $LDS.FontBase ${LDS_COL_MUTED}
+    !endif
   !endif
   !ifdef LDS_CHIP1
-    !insertmacro LDS_DOT 25 104 0x00FF840A
-    !insertmacro LDS_LABEL 33 102 90 12 "${LDS_CHIP1}" $LDS.FontSmall ${LDS_COL_FG}
+    !if "${LDS_CHIP1}" != ""
+      !insertmacro LDS_DOT 25 104 0x00FF840A
+      !insertmacro LDS_LABEL 33 102 90 12 "${LDS_CHIP1}" $LDS.FontSmall ${LDS_COL_FG}
+    !endif
   !endif
   !ifdef LDS_CHIP2
-    !insertmacro LDS_DOT 131 104 0x000A9FFF
-    !insertmacro LDS_LABEL 139 102 96 12 "${LDS_CHIP2}" $LDS.FontSmall ${LDS_COL_FG}
+    !if "${LDS_CHIP2}" != ""
+      !insertmacro LDS_DOT 131 104 0x000A9FFF
+      !insertmacro LDS_LABEL 139 102 96 12 "${LDS_CHIP2}" $LDS.FontSmall ${LDS_COL_FG}
+    !endif
   !endif
   !ifdef LDS_CHIP3
-    !insertmacro LDS_DOT 241 104 0x0058D130
-    !insertmacro LDS_LABEL 249 102 90 12 "${LDS_CHIP3}" $LDS.FontSmall ${LDS_COL_FG}
+    !if "${LDS_CHIP3}" != ""
+      !insertmacro LDS_DOT 241 104 0x0058D130
+      !insertmacro LDS_LABEL 249 102 90 12 "${LDS_CHIP3}" $LDS.FontSmall ${LDS_COL_FG}
+    !endif
   !endif
   !ifdef LDS_APP_CREDIT
-    !insertmacro LDS_LABEL ${LDS_MX} 124 296 13 "${LDS_APP_CREDIT}" $LDS.FontSmall ${LDS_COL_MUTED}
+    !if "${LDS_APP_CREDIT}" != ""
+      !insertmacro LDS_LABEL ${LDS_MX} 124 296 13 "${LDS_APP_CREDIT}" $LDS.FontSmall ${LDS_COL_MUTED}
+    !endif
   !endif
   !insertmacro LDS_BBTN ${LDS_MX} ${LDS_BTN_Y} ${LDS_BTN_G} ${LDS_BTN_H} btn-cancel.bmp $1 lds.cancel
   !if ${LDS_DIR_PAGE} == 1

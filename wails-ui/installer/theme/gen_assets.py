@@ -66,13 +66,14 @@ def button(w, h, label, kind):
         ctext(d, w * S / 2, h * S / 2, label, font(14, 500), MUTED)
     return im
 
-def header(w, h, brand="LAKSHAN DEVSTUDIO"):
+def header(w, h):
+    # brandmark only: the brand text is drawn at RUNTIME from LDS_BRAND
+    # (ModernLDS.nsh), so adopting apps rebrand without regenerating assets.
     im = Image.new("RGB", (w * S, h * S), PANEL)
     d = ImageDraw.Draw(im)
     d.line([0, h * S - 1, w * S, h * S - 1], fill=BORDER, width=S)
     m = brandmark(int(h * 0.62))
     im.paste(m, (int(18 * S), int((h * S - m.height) / 2)), m)
-    d.text((int(18 * S) + m.width + int(10 * S), h * S / 2), brand, font=font(11, 600), fill=MUTED, anchor="lm")
     return im
 
 def checkbadge(px):
@@ -142,15 +143,29 @@ def chips_row(d, chips, ydu):
         d.ellipse([(cx) * U, (ydu + 2) * U, (cx + 5) * U, (ydu + 7) * U], fill=col)
         d.text(((cx + 9) * U, (ydu + 4.5) * U), label, font=f, fill=FG, anchor="lm")
 
+def arg(flag, default):
+    return sys.argv[sys.argv.index(flag) + 1] if flag in sys.argv else default
+
+APP  = arg("--app-name", "YourApp")
+EXE  = arg("--exe", "YourApp.exe")
+TAGL = arg("--tagline", "One-line description of your app.")
+BRAND= arg("--brand", "LAKSHAN DEVSTUDIO")
+CHIPS= arg("--chips", "First chip;Second chip;Third chip").split(";")
+
+def brand_txt(d):
+    # mirrors the runtime LDS_BRAND label in LDS_HEADER (35u, v-centred)
+    d.text((35 * U, HEAD_H * U / 2), BRAND, font=font(11, 600), fill=MUTED, anchor="lm")
+
 def mock():
     os.makedirs("mock", exist_ok=True)
 
     # Welcome (mirrors lds.welcome in ModernLDS.nsh)
     p = new_page(); d = ImageDraw.Draw(p)
-    put(p, "header.bmp", 0, 0, 344, HEAD_H)
-    txt(d, MX, 54, "PickCopy", font(22, 650), FG)
-    txt(d, MX, 82, "Copies the original photos your client picked. Nothing is ever overwritten.", font(10, 400), MUTED)
-    chips_row(d, [("Never overwrites", BLUE, 25), ("Preview before copy", ORANGE, 131), ("Fully local, no cloud", GREEN, 241)], 102)
+    put(p, "header.bmp", 0, 0, 344, HEAD_H); brand_txt(d)
+    txt(d, MX, 54, APP, font(22, 650), FG)
+    txt(d, MX, 82, TAGL, font(10, 400), MUTED)
+    cols = [BLUE, ORANGE, GREEN]
+    chips_row(d, [(CHIPS[i], cols[i % 3], [25, 131, 241][i]) for i in range(min(3, len(CHIPS)))], 102)
     put(p, "btn-cancel.bmp", MX, BTN_Y, BTN_G, BTN_H)
     put(p, "btn-customize.bmp", 152, BTN_Y, BTN_W, BTN_H)
     put(p, "btn-install.bmp", 240, BTN_Y, BTN_W, BTN_H)
@@ -158,11 +173,11 @@ def mock():
 
     # Directory (lds.dir)
     p = new_page(); d = ImageDraw.Draw(p)
-    put(p, "header.bmp", 0, 0, 344, HEAD_H)
-    txt(d, MX, 54, "Choose where PickCopy goes", font(18, 600), FG)
+    put(p, "header.bmp", 0, 0, 344, HEAD_H); brand_txt(d)
+    txt(d, MX, 54, "Choose where " + APP + " goes", font(18, 600), FG)
     txt(d, MX, 82, "Per-user install. No admin rights needed.", font(10, 400), MUTED)
     rounded(d, [24 * U, 102 * U, 260 * U, 118 * U], 3, fill=PANEL, outline=BORDER, width=1)
-    txt(d, 28, 110, r"C:\Users\you\AppData\Local\Programs\PickCopy", font(9, 400), FG, anchor="lm")
+    txt(d, 28, 110, "C:\\Users\\you\\AppData\\Local\\Programs\\" + APP, font(9, 400), FG, anchor="lm")
     put(p, "btn-browse.bmp", 268, 102, 52, 16)
     put(p, "btn-back.bmp", 172, BTN_Y, BTN_G, BTN_H)
     put(p, "btn-install.bmp", 240, BTN_Y, BTN_W, BTN_H)
@@ -170,31 +185,31 @@ def mock():
 
     # Installing (lds.instshow)
     p = new_page(); d = ImageDraw.Draw(p)
-    put(p, "header.bmp", 0, 0, 344, HEAD_H)
-    txt(d, MX, 52, "Extracting PickCopy.exe", font(10, 400), FG)
+    put(p, "header.bmp", 0, 0, 344, HEAD_H); brand_txt(d)
+    txt(d, MX, 52, "Extracting " + EXE, font(10, 400), FG)
     rounded(d, [24 * U, 72 * U, 320 * U, 80 * U], 3, fill=PANEL)
     rounded(d, [24 * U, 72 * U, 172 * U, 80 * U], 3, fill=BLUE)
     txt(d, MX, 92, "Installing: WebView2 Runtime (one time)", font(9, 400), MUTED)
-    txt(d, MX, 106, "Copying: PickCopy.exe", font(9, 400), MUTED)
+    txt(d, MX, 106, "Copying: " + EXE, font(9, 400), MUTED)
     p.save("mock/installing.png")
 
     # Finish (lds.finish)
     p = new_page(); d = ImageDraw.Draw(p)
-    put(p, "header.bmp", 0, 0, 344, HEAD_H)
+    put(p, "header.bmp", 0, 0, 344, HEAD_H); brand_txt(d)
     put(p, "check.bmp", 24, 54, 24, 24)
-    txt(d, 56, 58, "PickCopy is installed", font(18, 600), FG)
+    txt(d, 56, 58, APP + " is installed", font(18, 600), FG)
     txt(d, 56, 84, "Open it from the Start menu or the desktop shortcut.", font(10, 400), MUTED)
     d.rectangle([24 * U, 116 * U, 30 * U, 122 * U], outline=MUTED, width=1 * S)
     d.line([25.5 * U, 119 * U, 27 * U, 121 * U], fill=GREEN, width=2 * S)
     d.line([27 * U, 121 * U, 29.5 * U, 116.5 * U], fill=GREEN, width=2 * S)
-    txt(d, 34, 119, "Launch PickCopy when I close", font(9, 400), FG, anchor="lm")
+    txt(d, 34, 119, "Launch " + APP + " when I close", font(9, 400), FG, anchor="lm")
     put(p, "btn-close.bmp", 240, BTN_Y, BTN_W, BTN_H)
     p.save("mock/finish.png")
 
     # Uninstall confirm (un.ldsConfirm)
     p = new_page(); d = ImageDraw.Draw(p)
-    put(p, "header.bmp", 0, 0, 344, HEAD_H)
-    txt(d, MX, 54, "Remove PickCopy?", font(18, 600), FG)
+    put(p, "header.bmp", 0, 0, 344, HEAD_H); brand_txt(d)
+    txt(d, MX, 54, "Remove " + APP + "?", font(18, 600), FG)
     txt(d, MX, 82, "The app and its shortcuts are removed. Your settings, logs and\ncopied files are never touched.", font(10, 400), MUTED, spacing=2 * S)
     put(p, "btn-cancel.bmp", 172, BTN_Y, BTN_G, BTN_H)
     put(p, "btn-uninstall.bmp", 240, BTN_Y, BTN_W, BTN_H)
