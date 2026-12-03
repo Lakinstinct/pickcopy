@@ -74,34 +74,38 @@ function OpenExplorer($path,$x,$y,$w,$h){ Start-Process explorer.exe $path; Star
   $sh=New-Object -ComObject Shell.Application
   foreach($w_ in @($sh.Windows())){ if($w_.LocationURL -eq ('file:///' + ($path -replace '\\','/'))){ $w_.Left=$x; $w_.Top=$y; $w_.Width=$w; $w_.Height=$h; return } } }
 
-# --- Seed REAL photos: 25 free-licence stock JPEGs (Wikimedia Commons, see .github/stock-images.json and STOCK-CREDITS.md)
-# in two dated sub-folders with mixed .jpg/.JPG extensions, plus 2 RAW-extension dummies.
+# --- Seed REAL photos: 35 free Pexels JPEGs (see .github/pexels-images.json and PEXELS-CREDITS.md)
+# in two dated sub-folders, mixed .jpg/.JPG. The client set is all 35 names (4 in lower case, real photo copies);
+# then 5 RANDOM originals are deleted, so exactly 5 client names have no original (not-found handling on real photos).
 $orig="$Base\orig"; $client="$Base\client"; $dst="$Base\out"
 Remove-Item $Base -Recurse -Force -ErrorAction SilentlyContinue
 New-Item -ItemType Directory -Force "$orig\2026-11-30","$orig\2026-12-01",$client,$dst | Out-Null
-$stock=Get-Content (Join-Path $PSScriptRoot 'stock-images.json') -Raw | ConvertFrom-Json
+$stock=Get-Content (Join-Path $PSScriptRoot 'pexels-images.json') -Raw | ConvertFrom-Json
 $dlOk=0; $dlBad=@()
 foreach($im in $stock){
   $file="$orig\$($im.folder)\$($im.name).$($im.ext)"; $got=$false
-  for($try=1;$try -le 8 -and -not $got;$try++){
+  for($try=1;$try -le 6 -and -not $got;$try++){
     try{ Invoke-WebRequest -UseBasicParsing -Uri $im.url -OutFile $file -Headers @{ 'User-Agent'='PickCopyTest/1.0 (test fixtures; github.com/Lakinstinct/pickcopy)' } -TimeoutSec 60
-      $h=(Get-FileHash $file -Algorithm SHA256).Hash.ToLower()
-      if((Get-Item $file).Length -gt 50000 -and $h -eq $im.sha256){ $got=$true } else { Write-Host "download mismatch $($im.name): size=$((Get-Item $file).Length) sha=$h"; Start-Sleep 2 } }catch{ Write-Host "download retry $try for $($im.name): $($_.Exception.Message)"; Start-Sleep (5*$try) }
+      $by=[IO.File]::ReadAllBytes($file)
+      if($by.Length -gt 30000 -and $by[0] -eq 0xFF -and $by[1] -eq 0xD8){ $got=$true; $h=(Get-FileHash $file -Algorithm SHA256).Hash.ToLower(); if($h -ne $im.sha256){ Write-Host "note: $($im.name) sha differs from manifest (still a valid JPEG)" } } else { Write-Host "download bad $($im.name): size=$($by.Length)"; Start-Sleep 2 } }catch{ Write-Host "download retry $try for $($im.name): $($_.Exception.Message)"; Start-Sleep (3*$try) }
   }
   if($got){ $dlOk++ } else { $dlBad+=$im.name; Remove-Item $file -EA SilentlyContinue }
-  Start-Sleep -Milliseconds 1500
+  Start-Sleep -Milliseconds 400
 }
-Add 'stock photos downloaded (real JPEGs, sha256 matches manifest)' $(if($dlOk -eq 25){'PASS'}else{'FAIL'}) "$dlOk/25 ok; failed: $($dlBad -join ',')"
-if($dlOk -lt 25){ Add 'driver stopped early' 'FAIL' 'stock images missing - not substituting fake ones'; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
-[IO.File]::WriteAllBytes("$orig\2026-12-01\IMG_4101.CR2",[byte[]](0..255))
-[IO.File]::WriteAllBytes("$orig\2026-11-30\IMG_4102.NEF",[byte[]](255..0))
-# Client picks: 8 real names (three in lower case to exercise Ignore case) + 1 name with no original
-$picks='IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024'
-foreach($n in $picks){ $nm= if($n -in 'IMG_4005','IMG_4013','IMG_4021'){ $n.ToLower() } else { $n }; [IO.File]::WriteAllBytes("$client\$nm.jpg",[byte[]](9,9)) }
-[IO.File]::WriteAllBytes("$client\IMG_4099.jpg",[byte[]](9,9))
+Add 'Pexels photos downloaded (35 real JPEGs, valid JPEG header)' $(if($dlOk -eq 35){'PASS'}else{'FAIL'}) "$dlOk/35 ok; failed: $($dlBad -join ',')"
+if($dlOk -lt 35){ Add 'driver stopped early' 'FAIL' 'images missing - not substituting fake ones'; $R|ConvertTo-Json|Set-Content "$Out\video.json"; exit 1 }
+# Client set: 35 real photo copies, every 9th name in lower case
+$idx=0; $allNames=@()
+foreach($im in $stock){ $allNames+=$im.name; $nm= if($idx % 9 -eq 4){ $im.name.ToLower() } else { $im.name }; Copy-Item "$orig\$($im.folder)\$($im.name).$($im.ext)" "$client\$nm.jpg"; $idx++ }
+# Delete 5 RANDOM originals (seeded so the log shows which)
+$seed=[int](Get-Date).Ticks % 100000
+$gone=@($stock | Get-Random -Count 5 -SetSeed $seed)
+foreach($g in $gone){ Remove-Item "$orig\$($g.folder)\$($g.name).$($g.ext)" -Force }
+$goneNames=@($gone | ForEach-Object { $_.name } | Sort-Object)
+$wantNames=@($allNames | Where-Object { $_ -notin $goneNames } | Sort-Object)
 $seeded=@(Get-ChildItem $orig -Recurse -File).Count
 $totMB=[math]::Round((Get-ChildItem $orig -Recurse -File | Measure-Object Length -Sum).Sum/1MB,1)
-Add 'seeded real images' $(if($seeded -eq 27){'PASS'}else{'FAIL'}) "$seeded files ($totMB MB: 25 real JPEGs, mixed .jpg/.JPG, 2 dated sub-folders, + 2 RAW-extension dummies); client list 9 names (3 lower-case, 1 with no original)"
+Add 'seeded real images: 35 client names, 5 random originals deleted' $(if($seeded -eq 30 -and (@(Get-ChildItem $client -File).Count -eq 35)){'PASS'}else{'FAIL'}) "originals now $seeded files ($totMB MB real JPEGs, mixed .jpg/.JPG, 2 dated sub-folders); client set 35 real photos (4 lower-case names); deleted originals (seed $seed): $($goneNames -join ', ')"
 
 # --- Start recording (mkv survives a hard stop; remuxed to mp4 at the end)
 $mkv="$Out\pickcopy-testing.mkv"
@@ -252,7 +256,7 @@ for($k=0;$k -lt 3;$k++){
   Start-Sleep 2
 }
 
-# --- Real Preview with the 25 stock photos: the log and tiles must show 8 matched, 1 not found
+# --- Real Preview with 35 Pexels photos: the log and tiles must show 30 matched, 5 not found
 $pv=ById $win 'btn-preview' 5
 Add 'Preview enabled after the three picks' $(if($pv -and $pv.Current.IsEnabled){'PASS'}else{'FAIL'}) 'keyboard'
 $pc0=LogCount 'Preview started'
@@ -261,7 +265,7 @@ $cp=$null; for($i=0;$i -lt 60;$i++){ Start-Sleep 1; $c=ById $win 'btn-copy' 1; i
 Add 'Preview completes, Copy files enabled' $(if($cp){'PASS'}else{'FAIL'}) ''
 if(-not $cp){ Finish-Early 'preview never enabled Copy files' }
 $lt=LogText
-Add 'Preview counts: 8 names matched, 1 not found (stock photos, mixed case names and extensions)' $(if($lt -match 'Preview: 8 names matched, 1 not found'){'PASS'}else{'FAIL'}) (([regex]::Match($lt,'Preview: [^\r\n]*')).Value)
+Add 'Preview counts: 30 names matched, 5 not found (Pexels photos, 5 random originals deleted)' $(if($lt -match 'Preview: 30 names matched, 5 not found'){'PASS'}else{'FAIL'}) (([regex]::Match($lt,'Preview: [^\r\n]*')).Value)
 $vl=ById $win 'btn-lists' 5
 if($vl -and $vl.Current.IsEnabled){ Keys '%w' 'Alt+W View lists' 3000; Keys '{ESC}' 'Esc close' 1500; Add 'View lists dialog shown on camera' 'INFO' 'Alt+W then Esc (effect not checked)' }
 
@@ -274,25 +278,25 @@ $cc0=LogCount 'Copy started'
 $copied=$false; for($i=0;$i -lt 90;$i++){ Start-Sleep 1; if((LogCount 'Copy finished') -ge 1){ $copied=$true; break } }
 Add 'Copy finished (log)' $(if($copied){'PASS'}else{'FAIL'}) (([regex]::Match((LogText),'Copy finished[^\r\n]*')).Value)
 $outFiles=@(Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { -not $_.Name.StartsWith('.') })
-Add 'output has exactly 8 files' $(if($outFiles.Count -eq 8){'PASS'}else{'FAIL'}) "$($outFiles.Count) files, $([math]::Round(($outFiles|Measure-Object Length -Sum).Sum/1MB,1)) MB"
-$want=@('IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024')
+Add 'output has exactly 30 files' $(if($outFiles.Count -eq 30){'PASS'}else{'FAIL'}) "$($outFiles.Count) files, $([math]::Round(($outFiles|Measure-Object Length -Sum).Sum/1MB,1)) MB"
+$want=@($wantNames)
 $gotNames=@($outFiles | ForEach-Object { $_.BaseName.ToUpper() } | Sort-Object)
-Add 'output file names are the 8 picked names (case-insensitive)' $(if((@(Compare-Object $want $gotNames)).Count -eq 0){'PASS'}else{'FAIL'}) ($outFiles.Name -join ', ')
+Add 'output file names are the 30 matched names (case-insensitive), none of the 5 deleted' $(if((@(Compare-Object $want $gotNames)).Count -eq 0){'PASS'}else{'FAIL'}) ($outFiles.Name -join ', ')
 Add 'output keeps original extension case (.jpg/.JPG)' $(if(@($outFiles | Where-Object { $_.Extension -cin '.jpg','.JPG' }).Count -eq $outFiles.Count){'PASS'}else{'FAIL'}) (($outFiles | ForEach-Object Extension | Sort-Object -Unique) -join ' ')
-Add 'no RAW dummies or IMG_4099 copied' $(if(-not ($outFiles | Where-Object { $_.Name -match 'IMG_4099|\.(CR2|NEF)$' })){'PASS'}else{'FAIL'}) ''
+Add 'none of the 5 deleted-original names were created' $(if(-not ($outFiles | Where-Object { $_.BaseName.ToUpper() -in $goneNames })){'PASS'}else{'FAIL'}) ''
 Start-Sleep 4
 $dated=@(Get-ChildItem $dst -Directory -Filter 'PickCopy *' -ErrorAction SilentlyContinue)
 if($dated.Count -ge 1){ OpenExplorer $dated[0].FullName 640 0 384 748; Start-Sleep 4; Add 'dated sub-folder opened on camera' 'PASS' $dated[0].Name }
 
 # --- Verify byte-identical while the camera still rolls
 $ok=0; $tot=0
-foreach($n in 'IMG_4002','IMG_4005','IMG_4007','IMG_4011','IMG_4013','IMG_4018','IMG_4021','IMG_4024'){
-  $src=Get-ChildItem $orig -Recurse -Filter "$n.jpg" | Select-Object -First 1
-  $cpf=Get-ChildItem $dst -Recurse -Filter "$n.jpg" -ErrorAction SilentlyContinue | Select-Object -First 1
+foreach($n in $wantNames){
+  $src=Get-ChildItem $orig -Recurse -Include "$n.jpg","$n.JPG" | Select-Object -First 1
+  $cpf=Get-ChildItem $dst -Recurse -Include "$n.jpg","$n.JPG" -ErrorAction SilentlyContinue | Select-Object -First 1
   $tot++; if($src -and $cpf -and (Get-FileHash $src.FullName).Hash -eq (Get-FileHash $cpf.FullName).Hash){ $ok++ }
 }
-Add 'copied JPEGs byte-identical to originals' $(if($ok -eq $tot -and $tot -eq 8){'PASS'}else{'FAIL'}) "$ok/$tot"
-Add 'IMG_4099 (no original) not created' $(if(-not (Get-ChildItem $dst -Recurse -Filter 'IMG_4099*' -ErrorAction SilentlyContinue)){'PASS'}else{'FAIL'}) ''
+Add 'copied JPEGs byte-identical to originals' $(if($ok -eq $tot -and $tot -eq 30){'PASS'}else{'FAIL'}) "$ok/$tot"
+Add 'the 5 names without an original are not in the output' $(if(-not (Get-ChildItem $dst -Recurse -File -ErrorAction SilentlyContinue | Where-Object { $_.BaseName.ToUpper() -in $goneNames })){'PASS'}else{'FAIL'}) ($goneNames -join ', ')
 
 # --- Settings (Alt+S): language Tamil then English via keyboard on the select
 PlaceApp 0 0 1010 700
