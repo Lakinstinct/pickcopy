@@ -49,6 +49,24 @@ go build -trimpath -ldflags "-H windowsgui -s -w" -o bin/PickCopy.exe ./cmd/pick
 
 Windows builds, tests and the screen recording run in GitHub Actions (manual dispatch).
 
+## Milestone status (Dec 7, 2026, branch v1.01-final, not final)
+
+Version scheme: app 1.01, exe file version 1.1.0.0. Installer: default NSIS only.
+
+Proven (CI run 47261085086 on Windows Server 2022, frames and logs viewed):
+- Install with the setup wizard, Desktop and Start Menu shortcuts with the icon.
+- First-launch Welcome, guided tour, Settings with Application Log, Help, About.
+- 35 client names against 30 originals (35 real Pexels photos, 5 random originals deleted): Preview 30 matched, 5 not found, Copy 30 copied, 30/30 byte-identical, none of the 5 missing names created.
+- Alt keyboard shortcuts for Preview, Copy, Settings, Help, About, Exit.
+- Log header shows "PickCopy 1.01 (build 1.1.0.0)".
+
+Not proven:
+- The copied photos as real pictures on camera (the CI runner draws only generic icons in Explorer).
+- The Add/Remove Programs icon pixels (registry value checked, pixel not read).
+- The About and Exit scenes in frames of the latest run.
+- Tamil translation is parked, not tested.
+- No release. Main branch not updated; merge only on the owner's word.
+
 ## Status
 
 Version 1.01, test build. Checked on a Windows runner: installer, first launch, folder pickers, preview, copy, Tamil, tour, uninstall. Not yet checked on a real studio PC.
