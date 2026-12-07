@@ -69,7 +69,7 @@ Not proven:
 
 ## Status
 
-Version 1.01, test build. Checked on a Windows runner: installer, first launch, folder pickers, preview, copy, Tamil, tour, uninstall. Not yet checked on a real studio PC.
+Version 1.01, test build. Checked on a Windows runner: installer, first launch, folder pickers, preview, copy, tour. See Milestone status above. Not yet checked on a real studio PC.
 
 ## License
 
